@@ -1107,3 +1107,28 @@ export function saveMobileSettings(settings: MobileSettings): void {
   }
 }
 
+export async function requestLandscapeOrientation(): Promise<boolean> {
+  if (typeof window === "undefined") return false;
+  try {
+    const docEl = document.documentElement as any;
+    if (!document.fullscreenElement) {
+      if (docEl.requestFullscreen) {
+        await docEl.requestFullscreen();
+      } else if (docEl.webkitRequestFullscreen) {
+        await docEl.webkitRequestFullscreen();
+      }
+    }
+    if (screen.orientation && (screen.orientation as any).lock) {
+      try {
+        await (screen.orientation as any).lock("landscape");
+      } catch {
+        // orientation lock may require explicit user permission in some browsers
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+

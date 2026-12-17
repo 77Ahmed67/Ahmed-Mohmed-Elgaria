@@ -12,6 +12,8 @@ import {
   MapTheme,
   MobileSettings,
   UpgradeDef,
+  isMobileDevice,
+  requestLandscapeOrientation,
 } from "../game/types";
 import { AvengersEmblem, HeroEmblem } from "./HeroEmblem";
 import { PWAInstallButton } from "./PWAComponents";
@@ -691,7 +693,7 @@ export const GameHud: React.FC<{
   const toggleFullscreen = async () => {
     try {
       if (!document.fullscreenElement) {
-        await document.documentElement.requestFullscreen();
+        await requestLandscapeOrientation();
         setIsFullscreen(true);
       } else {
         await document.exitFullscreen();
@@ -1701,3 +1703,65 @@ export const ResultModal: React.FC<{
     </div>
   </div>
 );
+
+/* ==================== 8. ROTATE TO LANDSCAPE HINT ==================== */
+export const RotateDeviceHint: React.FC = () => {
+  const [isPortrait, setIsPortrait] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    return isMobileDevice() && window.innerHeight > window.innerWidth;
+  });
+  const [dismissed, setDismissed] = useState(false);
+
+  useEffect(() => {
+    const handleOrientation = () => {
+      const portrait = isMobileDevice() && window.innerHeight > window.innerWidth;
+      setIsPortrait(portrait);
+    };
+    window.addEventListener("resize", handleOrientation);
+    window.addEventListener("orientationchange", handleOrientation);
+    return () => {
+      window.removeEventListener("resize", handleOrientation);
+      window.removeEventListener("orientationchange", handleOrientation);
+    };
+  }, []);
+
+  if (!isPortrait || dismissed) return null;
+
+  return (
+    <div
+      dir="rtl"
+      className="fixed top-2.5 inset-x-2.5 sm:inset-x-auto sm:left-4 z-50 pointer-events-auto rounded-2xl border border-sky-400/40 bg-slate-950/95 backdrop-blur-md px-3.5 py-2 shadow-2xl flex items-center justify-between gap-3 animate-pulse"
+    >
+      <div className="flex items-center gap-2 min-w-0">
+        <div className="w-7 h-7 rounded-lg bg-sky-500/20 border border-sky-400/40 flex items-center justify-center shrink-0">
+          <Smartphone className="w-4 h-4 text-sky-400 rotate-90" />
+        </div>
+        <div className="min-w-0">
+          <div className="text-[11px] font-black text-white truncate">دوّر الهاتف بالعرض (Landscape)</div>
+          <div className="text-[9px] text-slate-300 truncate">لتجربة لعب ثلاثية أبعاد كاملة</div>
+        </div>
+      </div>
+      <div className="flex items-center gap-1.5 shrink-0">
+        <button
+          type="button"
+          onClick={async () => {
+            await requestLandscapeOrientation();
+            setDismissed(true);
+          }}
+          className="px-2.5 py-1 rounded-xl bg-gradient-to-l from-sky-500 to-blue-600 active:from-sky-400 active:to-blue-500 text-white font-black text-[10px] shadow cursor-pointer flex items-center gap-1"
+        >
+          <Maximize className="w-3 h-3" />
+          <span>فتح بالعرض</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setDismissed(true)}
+          className="p-1 rounded-lg bg-white/10 text-slate-400 hover:text-white cursor-pointer"
+          title="إغلاق"
+        >
+          <X className="w-3 h-3" />
+        </button>
+      </div>
+    </div>
+  );
+};

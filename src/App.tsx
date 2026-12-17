@@ -4,6 +4,7 @@ import {
   HeroGalleryScreen,
   PauseModal,
   ResultModal,
+  RotateDeviceHint,
   SplashScreen,
   TitleMissionScreen,
   UpgradeModal,
@@ -23,6 +24,7 @@ import {
   UpgradeDef,
   loadMobileSettings,
   pickRandomUpgrades,
+  requestLandscapeOrientation,
   saveMobileSettings,
 } from "./game/types";
 
@@ -94,6 +96,7 @@ export function App() {
   const handleLaunchMission = () => {
     audioRef.current.unlock();
     audioRef.current.playClick();
+    requestLandscapeOrientation();
     engineRef.current?.previewMap(selectedMap, selectedMissionId);
     engineRef.current?.startNewCampaign(selectedHero, difficulty, selectedMap);
     engineRef.current?.startMission(selectedMissionId, true);
@@ -102,6 +105,7 @@ export function App() {
   const handleQuickStart = () => {
     audioRef.current.unlock();
     audioRef.current.playClick();
+    requestLandscapeOrientation();
     engineRef.current?.startNewCampaign(selectedHero, difficulty, selectedMap);
     engineRef.current?.startMission(selectedMissionId, true);
   };
@@ -249,6 +253,7 @@ export function App() {
         />
       )}
 
+      <RotateDeviceHint />
       <OfflineIndicator />
     </main>
   );

@@ -2,6 +2,26 @@
 <html lang="ar" dir="rtl" class="dark">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      (function() {
+        const origError = console.error;
+        console.error = function(...args) {
+          if (
+            typeof args[0] === 'string' &&
+            (args[0].includes('[vite]') || args[0].includes('WebSocket') || args[0].includes('ws:'))
+          ) {
+            return;
+          }
+          return origError.apply(console, args);
+        };
+        window.addEventListener('error', function(e) {
+          if (e.message && (e.message.includes('WebSocket') || e.message.includes('[vite]'))) {
+            e.stopImmediatePropagation();
+            e.preventDefault();
+          }
+        }, true);
+      })();
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>أبطال الأفنجرز 3D — 100 مهمة وعوالم مفتوحة</title>
     <meta name="description" content="العب باثني عشر بطلاً من فريق الأفنجرز مثل سبايدرمان وآيرون مان وكابتن أمريكا وثور وهالك عبر 120 مهمة وعوالم ثلاثية الأبعاد." />
