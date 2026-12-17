@@ -703,25 +703,25 @@ export const GameHud: React.FC<{
       {/* TOP HUD */}
       <div className="flex flex-col gap-1.5 sm:gap-2">
         <div className="flex items-start justify-between gap-2">
-          {/* Player HP, Rage, Hero */}
-          <div className="pointer-events-auto rounded-2xl border border-white/15 bg-slate-950/80 backdrop-blur-sm p-2 sm:p-3 w-[172px] sm:w-[270px] space-y-1 sm:space-y-2 shadow-xl">
-            <div className="flex items-center justify-between gap-1.5">
+          {/* Player HP, Rage, Hero — Compact for Mobile */}
+          <div className="pointer-events-auto rounded-xl sm:rounded-2xl border border-white/15 bg-slate-950/80 backdrop-blur-sm p-2 w-[148px] sm:w-[270px] space-y-1 sm:space-y-2 shadow-xl">
+            <div className="flex items-center justify-between gap-1">
               <div className="flex items-center gap-1.5 min-w-0">
-                <HeroEmblem heroId={hud.heroId} className="w-5 h-5 sm:w-7 sm:h-7 shrink-0" />
+                <HeroEmblem heroId={hud.heroId} className="w-4 h-4 sm:w-7 sm:h-7 shrink-0" />
                 <div className="min-w-0">
-                  <div className="text-[11px] sm:text-sm font-black text-white truncate">
+                  <div className="text-[10px] sm:text-sm font-black text-white truncate">
                     {hero.name}
                   </div>
-                  <div className="text-[9px] sm:text-[10px] text-slate-400 font-bold truncate">
-                    {hud.isFlying ? `في الجو (${hud.altitude}م)` : "على الأرض"}
+                  <div className="text-[8px] sm:text-[10px] text-slate-400 font-bold truncate">
+                    {hud.isFlying ? `جو (${hud.altitude}م)` : "أرض"}
                   </div>
                 </div>
               </div>
-              <div className="flex gap-1 shrink-0">
+              <div className="flex gap-0.5 shrink-0">
                 {Array.from({ length: hud.maxDashCharges }).map((_, idx) => (
                   <span
                     key={idx}
-                    className={`w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full ${
+                    className={`w-1.5 h-1.5 sm:w-2.5 sm:h-2.5 rounded-full ${
                       idx < hud.dashCharges ? "bg-sky-400" : "bg-slate-700"
                     }`}
                   />
@@ -730,14 +730,14 @@ export const GameHud: React.FC<{
             </div>
 
             {/* HP Bar */}
-            <div className="space-y-0.5 sm:space-y-1">
-              <div className="flex justify-between text-[10px] sm:text-[11px] font-bold">
+            <div className="space-y-0.5">
+              <div className="flex justify-between text-[9px] sm:text-[11px] font-bold">
                 <span className="text-emerald-400">الصحة</span>
                 <span className="text-white font-mono-num">
                   {hud.hp}/{hud.maxHp}
                 </span>
               </div>
-              <div className="h-2 sm:h-2.5 rounded-full bg-slate-800 overflow-hidden">
+              <div className="h-1.5 sm:h-2.5 rounded-full bg-slate-800 overflow-hidden">
                 <div
                   className="h-full rounded-full bg-gradient-to-l from-emerald-400 to-green-600 transition-all duration-150"
                   style={{ width: `${hpPct}%` }}
@@ -746,12 +746,12 @@ export const GameHud: React.FC<{
             </div>
 
             {/* Rage / Special Bar */}
-            <div className="space-y-0.5 sm:space-y-1">
-              <div className="flex justify-between text-[10px] sm:text-[11px] font-bold">
+            <div className="space-y-0.5">
+              <div className="flex justify-between text-[9px] sm:text-[11px] font-bold">
                 <span className="text-amber-400 truncate">{hero.buttons.special}</span>
                 <span className="text-amber-200 font-mono-num">{hud.rage}%</span>
               </div>
-              <div className="h-1.5 sm:h-2 rounded-full bg-slate-800 overflow-hidden">
+              <div className="h-1 sm:h-2 rounded-full bg-slate-800 overflow-hidden">
                 <div
                   className="h-full rounded-full bg-gradient-to-l from-amber-300 via-orange-500 to-red-500 transition-all duration-150"
                   style={{ width: `${ragePct}%` }}
@@ -759,7 +759,7 @@ export const GameHud: React.FC<{
               </div>
             </div>
             {hud.heroStatusText && (
-              <div className="rounded-lg bg-sky-500/15 border border-sky-400/30 px-1.5 py-0.5 text-[9px] sm:text-[10px] font-black text-sky-200 text-center truncate">
+              <div className="rounded bg-sky-500/15 border border-sky-400/30 px-1 py-0.5 text-[8px] sm:text-[10px] font-black text-sky-200 text-center truncate">
                 {hud.heroStatusText}
               </div>
             )}
