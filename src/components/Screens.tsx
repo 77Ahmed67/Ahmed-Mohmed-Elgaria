@@ -936,7 +936,7 @@ export const GameHud: React.FC<{
       </div>
 
       {/* BOTTOM ACTION BAR + ON-SCREEN MOVEMENT CONTROLS (LTR so Move is ALWAYS Left & Combat is Right) */}
-      <div dir="ltr" className="flex items-end justify-between gap-2">
+      <div dir="ltr" className="flex items-end justify-between gap-2 mb-8 sm:mb-6">
         {/* Left: Virtual Joystick and/or D-Pad Movement Controls */}
         {showMovePad ? (
           <div
