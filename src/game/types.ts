@@ -1053,7 +1053,7 @@ export const DEFAULT_MOBILE_SETTINGS: MobileSettings = {
   graphics: "auto",
   touchMoveStyle: "joystick",
   cameraSensitivity: 1.15,
-  controlScale: 1.0,
+  controlScale: 0.78,
   haptics: true,
 };
 
