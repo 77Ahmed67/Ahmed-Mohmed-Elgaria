@@ -23,6 +23,8 @@ import {
   ChevronRight,
   Compass,
   Gamepad2,
+  Maximize,
+  Minimize,
   Play,
   RotateCcw,
   Settings,
@@ -639,6 +641,10 @@ export const GameHud: React.FC<{
   const [joyOffset, setJoyOffset] = useState({ x: 0, y: 0 });
   const [joyActive, setJoyActive] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(() => {
+    if (typeof document === "undefined") return false;
+    return !!document.fullscreenElement;
+  });
   const [showMovePad, setShowMovePad] = useState<boolean>(() => {
     if (typeof window === "undefined") return false;
     return (
@@ -682,6 +688,20 @@ export const GameHud: React.FC<{
     onTouchMove(0, 0);
   };
 
+  const toggleFullscreen = async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+        setIsFullscreen(true);
+      } else {
+        await document.exitFullscreen();
+        setIsFullscreen(false);
+      }
+    } catch {
+      // ignore fullscreen rejection
+    }
+  };
+
   const showJoystick =
     mobileSettings.touchMoveStyle === "joystick" || mobileSettings.touchMoveStyle === "both";
   const showDpad =
@@ -703,16 +723,16 @@ export const GameHud: React.FC<{
       {/* TOP HUD */}
       <div className="flex flex-col gap-1.5 sm:gap-2">
         <div className="flex items-start justify-between gap-2">
-          {/* Player HP, Rage, Hero — Compact for Mobile */}
-          <div className="pointer-events-auto rounded-xl sm:rounded-2xl border border-white/15 bg-slate-950/80 backdrop-blur-sm p-2 w-[148px] sm:w-[270px] space-y-1 sm:space-y-2 shadow-xl">
+          {/* Player HP, Rage, Hero — Super Compact for Mobile */}
+          <div className="pointer-events-auto rounded-xl border border-white/15 bg-slate-950/80 backdrop-blur-sm p-1.5 sm:p-3 w-[124px] sm:w-[270px] space-y-0.5 sm:space-y-2 shadow-xl">
             <div className="flex items-center justify-between gap-1">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <HeroEmblem heroId={hud.heroId} className="w-4 h-4 sm:w-7 sm:h-7 shrink-0" />
+              <div className="flex items-center gap-1 min-w-0">
+                <HeroEmblem heroId={hud.heroId} className="w-3.5 h-3.5 sm:w-7 sm:h-7 shrink-0" />
                 <div className="min-w-0">
-                  <div className="text-[10px] sm:text-sm font-black text-white truncate">
+                  <div className="text-[9px] sm:text-sm font-black text-white truncate">
                     {hero.name}
                   </div>
-                  <div className="text-[8px] sm:text-[10px] text-slate-400 font-bold truncate">
+                  <div className="text-[7px] sm:text-[10px] text-slate-400 font-bold truncate">
                     {hud.isFlying ? `جو (${hud.altitude}م)` : "أرض"}
                   </div>
                 </div>
@@ -730,14 +750,14 @@ export const GameHud: React.FC<{
             </div>
 
             {/* HP Bar */}
-            <div className="space-y-0.5">
-              <div className="flex justify-between text-[9px] sm:text-[11px] font-bold">
+            <div className="space-y-0.2">
+              <div className="flex justify-between text-[8px] sm:text-[11px] font-bold">
                 <span className="text-emerald-400">الصحة</span>
                 <span className="text-white font-mono-num">
                   {hud.hp}/{hud.maxHp}
                 </span>
               </div>
-              <div className="h-1.5 sm:h-2.5 rounded-full bg-slate-800 overflow-hidden">
+              <div className="h-1 sm:h-2.5 rounded-full bg-slate-800 overflow-hidden">
                 <div
                   className="h-full rounded-full bg-gradient-to-l from-emerald-400 to-green-600 transition-all duration-150"
                   style={{ width: `${hpPct}%` }}
@@ -746,8 +766,8 @@ export const GameHud: React.FC<{
             </div>
 
             {/* Rage / Special Bar */}
-            <div className="space-y-0.5">
-              <div className="flex justify-between text-[9px] sm:text-[11px] font-bold">
+            <div className="space-y-0.2">
+              <div className="flex justify-between text-[8px] sm:text-[11px] font-bold">
                 <span className="text-amber-400 truncate">{hero.buttons.special}</span>
                 <span className="text-amber-200 font-mono-num">{hud.rage}%</span>
               </div>
@@ -759,7 +779,7 @@ export const GameHud: React.FC<{
               </div>
             </div>
             {hud.heroStatusText && (
-              <div className="rounded bg-sky-500/15 border border-sky-400/30 px-1 py-0.5 text-[8px] sm:text-[10px] font-black text-sky-200 text-center truncate">
+              <div className="rounded bg-sky-500/15 border border-sky-400/30 px-1 py-0.2 text-[7px] sm:text-[10px] font-black text-sky-200 text-center truncate">
                 {hud.heroStatusText}
               </div>
             )}
@@ -815,6 +835,14 @@ export const GameHud: React.FC<{
           {/* Score, Combo, Camera, Audio, Settings, Pad Toggle, Pause */}
           <div className="pointer-events-auto flex flex-col items-end gap-1.5">
             <div className="flex flex-wrap justify-end items-center gap-1 sm:gap-1.5">
+              <button
+                type="button"
+                onClick={toggleFullscreen}
+                className="p-1.5 sm:p-2 rounded-xl border border-white/15 bg-slate-950/85 text-amber-300 hover:text-white cursor-pointer"
+                title={isFullscreen ? "تصغير الشاشة" : "ملء الشاشة"}
+              >
+                {isFullscreen ? <Minimize className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <Maximize className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
+              </button>
               <button
                 onClick={() => setShowSettingsModal(true)}
                 className="p-2 rounded-xl border border-white/15 bg-slate-950/85 text-sky-300 hover:text-white cursor-pointer"
@@ -1117,140 +1145,123 @@ export const GameHud: React.FC<{
           />
         </div>
 
-        {/* Right: Ergonomic Touch / Mobile Combat Action Pad */}
+        {/* Right: Downscaled PlayStation-Style Ergonomic Action Pad */}
         <div
           dir="rtl"
-          className="pointer-events-auto md:hidden flex flex-col items-end gap-1.5 origin-bottom-right"
+          className="pointer-events-auto md:hidden relative w-32 h-32 sm:w-38 sm:h-38 flex items-center justify-center origin-bottom-right"
           style={{ transform: `scale(${mobileSettings.controlScale})` }}
         >
-          {/* Quick Utility Row: Flight + Dash + Shield */}
-          <div className="flex items-center gap-1.5">
-            <button
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                pulseHaptic(14);
-                onFlight();
-              }}
-              className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-black touch-none active:scale-95 shadow-lg ${
-                hud.isFlying
-                  ? "bg-indigo-500 border-indigo-200 text-white"
-                  : "bg-indigo-700/90 border-indigo-400/40 text-white"
-              }`}
-            >
-              {hero.buttons.mobility}
-            </button>
+          {/* Subtle PlayStation symbol background ring */}
+          <div className="absolute inset-1.5 rounded-full border border-white/10 bg-slate-950/40 backdrop-blur-xs pointer-events-none" />
+
+          {/* Top: Triangle (Signature Skill / G) */}
+          <button
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              pulseHaptic(14);
+              onSignature();
+            }}
+            className="absolute top-1 left-1/2 -translate-x-1/2 w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-gradient-to-t from-sky-700 to-sky-500 border-2 border-sky-300/60 text-white shadow-lg shadow-sky-500/25 flex flex-col items-center justify-center touch-none active:scale-95 cursor-pointer"
+            title="مهارة مميزة (▲)"
+          >
+            <span className="text-[11px] font-black">▲</span>
+            <span className="text-[7px] font-bold leading-none truncate max-w-[32px]">مميزة</span>
+          </button>
+
+          {/* Left: Square (Tool / Q) */}
+          <button
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              pulseHaptic(14);
+              onToolThrow();
+            }}
+            className="absolute top-1/2 left-1 -translate-y-1/2 w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-gradient-to-t from-pink-700 to-pink-500 border-2 border-pink-300/60 text-white shadow-lg shadow-pink-500/25 flex flex-col items-center justify-center touch-none active:scale-95 cursor-pointer"
+            title="أداة البطل (■)"
+          >
+            <span className="text-[11px] font-black">■</span>
+            <span className="text-[7px] font-bold leading-none truncate max-w-[32px]">أداة</span>
+          </button>
+
+          {/* Right: Circle (Heavy Attack / K) */}
+          <button
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              pulseHaptic(16);
+              onHeavyAttack();
+            }}
+            className="absolute top-1/2 right-1 -translate-y-1/2 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-gradient-to-t from-red-700 to-amber-600 border-2 border-amber-300/70 text-white shadow-xl shadow-red-500/30 flex flex-col items-center justify-center touch-none active:scale-95 cursor-pointer"
+            title="ضربة قوية (●)"
+          >
+            <span className="text-xs font-black">●</span>
+            <span className="text-[7px] font-bold leading-none truncate max-w-[36px]">قوية</span>
+          </button>
+
+          {/* Bottom: Cross / X (Light Attack / J) */}
+          <button
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              pulseHaptic(12);
+              onLightAttack();
+            }}
+            className="absolute bottom-1 left-1/2 -translate-x-1/2 w-11 h-11 sm:w-13 sm:h-13 rounded-full bg-gradient-to-t from-blue-700 to-indigo-500 border-2 border-blue-300/70 text-white shadow-xl shadow-blue-500/30 flex flex-col items-center justify-center touch-none active:scale-95 cursor-pointer"
+            title="ضربة سريعة (✕)"
+          >
+            <span className="text-xs font-black">✕</span>
+            <span className="text-[7px] font-bold leading-none truncate max-w-[38px]">سريعة</span>
+          </button>
+
+          {/* Center Hub: Ultimate / Hero Power (H) */}
+          <button
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              if (hud.heroPowerCooldownRatio <= 0.02) {
+                pulseHaptic(20);
+                onHeroPower();
+              }
+            }}
+            disabled={hud.heroPowerCooldownRatio > 0.02}
+            className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-8 h-8 sm:w-10 sm:h-10 rounded-full border-2 text-white shadow-lg flex flex-col items-center justify-center touch-none active:scale-95 overflow-hidden cursor-pointer ${
+              hud.heroPowerCooldownRatio > 0.02
+                ? "bg-slate-900 border-white/15 text-slate-500"
+                : "bg-gradient-to-t from-fuchsia-700 to-purple-500 border-fuchsia-300 animate-pulse"
+            }`}
+            title="القدرة الحصرية (H)"
+          >
+            {hud.heroPowerCooldownRatio > 0.02 && (
+              <div
+                className="absolute inset-x-0 bottom-0 bg-slate-950/80"
+                style={{ height: `${Math.min(100, hud.heroPowerCooldownRatio * 100)}%` }}
+              />
+            )}
+            <span className="relative z-10 text-[9px] font-black">★</span>
+            <span className="relative z-10 text-[6px] font-bold leading-none">خاصة</span>
+          </button>
+
+          {/* Shoulder Bumpers / Triggers (L1/R1 equivalent for Flight & Dash) */}
+          <div className="absolute -top-6 right-0 flex gap-1">
             <button
               onPointerDown={(e) => {
                 e.stopPropagation();
                 pulseHaptic(12);
                 onDash();
               }}
-              className="px-2.5 py-1.5 rounded-xl bg-slate-800/90 border border-white/20 text-white text-[11px] font-black touch-none active:scale-95 shadow-lg"
+              className="px-1.5 py-0.5 rounded bg-slate-900/90 border border-white/20 text-[8px] font-black text-slate-200 touch-none active:scale-95 shadow"
             >
-              اندفاع ({hud.dashCharges})
-            </button>
-            <button
-              onPointerDown={(e) => {
-                e.currentTarget.setPointerCapture(e.pointerId);
-                e.stopPropagation();
-                pulseHaptic(12);
-                onDefense(true);
-              }}
-              onPointerUp={() => onDefense(false)}
-              onPointerLeave={() => onDefense(false)}
-              onPointerCancel={() => onDefense(false)}
-              className={`px-2.5 py-1.5 rounded-xl border text-white text-[11px] font-black touch-none active:scale-95 shadow-lg ${
-                hud.defenseActive
-                  ? "bg-teal-500 border-teal-200 ring-2 ring-teal-300"
-                  : "bg-teal-700/90 border-teal-400/40"
-              }`}
-            >
-              {hero.buttons.defense}
-            </button>
-          </div>
-
-          {/* Skills & Attack Grid */}
-          <div className="grid grid-cols-3 gap-1.5">
-            <button
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                pulseHaptic(14);
-                onSignature();
-              }}
-              className="px-2.5 py-2 rounded-xl bg-sky-600/90 border border-sky-300/35 text-white text-[11px] font-black touch-none active:scale-95 shadow-lg"
-            >
-              {hero.buttons.signature}
+              L1 اندفاع
             </button>
             <button
               onPointerDown={(e) => {
                 e.stopPropagation();
                 pulseHaptic(14);
-                onToolThrow();
+                onFlight();
               }}
-              className="px-2.5 py-2 rounded-xl bg-emerald-600/90 border border-emerald-300/35 text-white text-[11px] font-black touch-none active:scale-95 shadow-lg"
-            >
-              {hero.buttons.tool}
-            </button>
-            <button
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                if (hud.heroPowerCooldownRatio <= 0.02) {
-                  pulseHaptic(18);
-                  onHeroPower();
-                }
-              }}
-              disabled={hud.heroPowerCooldownRatio > 0.02}
-              className={`relative overflow-hidden px-2.5 py-2 rounded-xl border text-[11px] font-black touch-none active:scale-95 shadow-lg ${
-                hud.heroPowerCooldownRatio > 0.02
-                  ? "bg-slate-800/85 border-white/10 text-slate-400"
-                  : "bg-fuchsia-600/90 border-fuchsia-300/40 text-white"
+              className={`px-1.5 py-0.5 rounded border text-[8px] font-black touch-none active:scale-95 shadow ${
+                hud.isFlying
+                  ? "bg-indigo-600 border-indigo-200 text-white"
+                  : "bg-slate-900/90 border-indigo-400/40 text-indigo-300"
               }`}
             >
-              {hud.heroPowerCooldownRatio > 0.02 && (
-                <div
-                  className="absolute inset-x-0 bottom-0 bg-slate-950/75"
-                  style={{ height: `${Math.min(100, hud.heroPowerCooldownRatio * 100)}%` }}
-                />
-              )}
-              <span className="relative z-10">{hero.buttons.heroPower}</span>
-            </button>
-
-            <button
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                pulseHaptic(16);
-                onHeavyAttack();
-              }}
-              className="px-2.5 py-2.5 rounded-xl bg-amber-600/95 border border-amber-300/40 text-white text-[11px] font-black touch-none active:scale-95 shadow-lg"
-            >
-              {hero.buttons.heavy}
-            </button>
-            <button
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                if (hud.rage >= hud.maxRage) {
-                  pulseHaptic(24);
-                  onRage();
-                }
-              }}
-              disabled={hud.rage < hud.maxRage}
-              className={`px-2.5 py-2.5 rounded-xl border text-[11px] font-black touch-none active:scale-95 shadow-lg ${
-                hud.rage >= hud.maxRage
-                  ? "bg-gradient-to-t from-red-600 to-amber-500 border-amber-200 text-white animate-pulse"
-                  : "bg-slate-900/85 border-white/10 text-slate-500"
-              }`}
-            >
-              {hero.buttons.special}
-            </button>
-            <button
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                pulseHaptic(12);
-                onLightAttack();
-              }}
-              className="px-3 py-2.5 rounded-xl bg-gradient-to-t from-red-700 to-rose-500 border border-rose-300/50 text-white text-xs font-black touch-none active:scale-95 shadow-xl"
-            >
-              {hero.buttons.attack}
+              R1 طيران
             </button>
           </div>
         </div>
