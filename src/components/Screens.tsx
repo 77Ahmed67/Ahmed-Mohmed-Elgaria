@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   CHAPTERS,
+  DEFAULT_MOBILE_SETTINGS,
   Difficulty,
   HEROES,
   HERO_LIST,
@@ -9,6 +10,7 @@ import {
   MAPS,
   MISSIONS,
   MapTheme,
+  MobileSettings,
   UpgradeDef,
 } from "../game/types";
 import { AvengersEmblem, HeroEmblem } from "./HeroEmblem";
@@ -23,13 +25,17 @@ import {
   Gamepad2,
   Play,
   RotateCcw,
+  Settings,
   Shield,
+  Sliders,
+  Smartphone,
   Sparkles,
   Swords,
   Trophy,
   Video,
   Volume2,
   VolumeX,
+  X,
   Zap,
 } from "lucide-react";
 
@@ -41,9 +47,9 @@ export const SplashScreen: React.FC<{
   return (
     <div
       dir="rtl"
-      className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto overscroll-contain"
     >
-      <div className="w-full max-w-2xl rounded-3xl border border-sky-400/25 bg-gradient-to-b from-slate-900/95 via-slate-950/95 to-black/95 p-7 sm:p-10 shadow-2xl text-center space-y-6">
+      <div className="w-full max-w-2xl max-h-[94dvh] overflow-y-auto rounded-3xl border border-sky-400/25 bg-gradient-to-b from-slate-900/95 via-slate-950/95 to-black/95 p-5 sm:p-10 shadow-2xl text-center space-y-5 sm:space-y-6 my-auto">
         <div className="mx-auto w-20 h-20 rounded-2xl bg-gradient-to-br from-sky-500/25 to-red-600/25 border border-sky-400/40 flex items-center justify-center shadow-lg shadow-sky-500/20">
           <AvengersEmblem className="w-12 h-12" />
         </div>
@@ -296,11 +302,13 @@ export const TitleMissionScreen: React.FC<{
   difficulty: Difficulty;
   highScore: number;
   muted: boolean;
+  mobileSettings: MobileSettings;
   onSelectHero: (id: HeroId) => void;
   onSelectMap: (map: MapTheme) => void;
   onSelectMission: (id: number) => void;
   onSelectDifficulty: (d: Difficulty) => void;
   onToggleMute: () => void;
+  onUpdateMobileSettings: (next: MobileSettings) => void;
   onBackToHeroes: () => void;
   onLaunchMission: () => void;
 }> = ({
@@ -310,16 +318,19 @@ export const TitleMissionScreen: React.FC<{
   difficulty,
   highScore,
   muted,
+  mobileSettings,
   onSelectHero,
   onSelectMap,
   onSelectMission,
   onSelectDifficulty,
   onToggleMute,
+  onUpdateMobileSettings,
   onBackToHeroes,
   onLaunchMission,
 }) => {
   const mission = MISSIONS[selectedMissionId - 1] || MISSIONS[0];
   const [activeChapter, setActiveChapter] = useState(mission.chapter);
+  const [showMobileSettings, setShowMobileSettings] = useState(false);
 
   useEffect(() => {
     setActiveChapter(mission.chapter);
@@ -332,14 +343,14 @@ export const TitleMissionScreen: React.FC<{
   return (
     <div
       dir="rtl"
-      className="fixed inset-0 z-40 pointer-events-none flex flex-col justify-between p-3 sm:p-5 overflow-y-auto"
+      className="fixed inset-0 z-40 pointer-events-none flex flex-col justify-between p-2.5 sm:p-5 overflow-y-auto overscroll-contain"
     >
       {/* Top Header */}
-      <div className="pointer-events-auto flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/15 bg-slate-950/85 backdrop-blur-md px-4 py-3">
-        <div className="flex items-center gap-3">
+      <div className="pointer-events-auto flex flex-wrap items-center justify-between gap-2 sm:gap-3 rounded-2xl border border-white/15 bg-slate-950/85 backdrop-blur-md px-3 sm:px-4 py-2.5 sm:py-3">
+        <div className="flex items-center gap-2 sm:gap-3">
           <button
             onClick={onBackToHeroes}
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-300 hover:text-white px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 cursor-pointer"
+            className="inline-flex items-center gap-1 text-xs font-bold text-slate-300 hover:text-white px-2.5 sm:px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />
             <span>الأبطال</span>
@@ -347,17 +358,26 @@ export const TitleMissionScreen: React.FC<{
           <div className="flex items-center gap-2">
             <HeroEmblem heroId={selectedHero} className="w-7 h-7" />
             <div>
-              <div className="text-sm font-black text-white">{hero.name}</div>
-              <div className="text-[11px] text-sky-400 font-bold">{mapDef.name}</div>
+              <div className="text-xs sm:text-sm font-black text-white">{hero.name}</div>
+              <div className="text-[10px] sm:text-[11px] text-sky-400 font-bold">{mapDef.name}</div>
             </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <button
+            type="button"
+            onClick={() => setShowMobileSettings(true)}
+            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border border-sky-400/35 bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 text-xs font-black cursor-pointer transition"
+            title="إعدادات الموبايل والتحكم"
+          >
+            <Smartphone className="w-3.5 h-3.5" />
+            <span>إعدادات الموبايل</span>
+          </button>
           <PWAInstallButton variant="compact" />
-          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs font-black">
-            <Trophy className="w-4 h-4" />
-            <span className="font-mono-num">أعلى نتيجة: {highScore.toLocaleString()}</span>
+          <div className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-400/30 text-amber-300 text-[11px] sm:text-xs font-black">
+            <Trophy className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+            <span className="font-mono-num">{highScore.toLocaleString()}</span>
           </div>
           <button
             onClick={onToggleMute}
@@ -368,6 +388,14 @@ export const TitleMissionScreen: React.FC<{
           </button>
         </div>
       </div>
+
+      {showMobileSettings && (
+        <MobileSettingsModal
+          settings={mobileSettings}
+          onChange={onUpdateMobileSettings}
+          onClose={() => setShowMobileSettings(false)}
+        />
+      )}
 
       {/* Main Selection Panel */}
       <div className="pointer-events-auto my-auto grid grid-cols-1 lg:grid-cols-12 gap-4 py-3">
@@ -539,7 +567,7 @@ export const TitleMissionScreen: React.FC<{
       </div>
 
       {/* Controls Hint */}
-      <div className="pointer-events-auto rounded-2xl border border-white/10 bg-slate-950/75 px-4 py-2 text-[11px] sm:text-xs text-slate-300 flex flex-wrap justify-center gap-x-4 gap-y-1">
+      <div className="pointer-events-auto rounded-2xl border border-white/10 bg-slate-950/75 px-4 py-2 text-[11px] sm:text-xs text-slate-300 hidden md:flex flex-wrap justify-center gap-x-4 gap-y-1">
         <span><strong className="text-white">WASD / الأسهم:</strong> حركة</span>
         <span><strong className="text-white">سحب الماوس أو Z / X:</strong> تدوير الكاميرا</span>
         <span><strong className="text-white">Space:</strong> طيران / تأرجح بالشباك / قفز</span>
@@ -553,14 +581,19 @@ export const TitleMissionScreen: React.FC<{
         <span><strong className="text-white">R:</strong> خارقة</span>
         <span><strong className="text-white">F:</strong> إعدام نهائي</span>
       </div>
+      <div className="pointer-events-auto md:hidden rounded-2xl border border-white/10 bg-slate-950/80 px-3 py-2 text-[11px] text-slate-300 text-center">
+        <strong className="text-sky-300">تحكم الموبايل:</strong> عصا اليسار للحركة · اسحب وسط الشاشة للكاميرا · أزرار اليمين للقتال والطيران
+      </div>
     </div>
   );
 };
 
-/* ==================== 4. GAMEPLAY HUD (DESKTOP + TOUCH) ==================== */
+/* ==================== 4. GAMEPLAY HUD (DESKTOP + MOBILE TOUCH) ==================== */
 export const GameHud: React.FC<{
   hud: HudState;
   muted: boolean;
+  mobileSettings: MobileSettings;
+  onUpdateMobileSettings: (next: MobileSettings) => void;
   onToggleMute: () => void;
   onPause: () => void;
   onToggleCamera: () => void;
@@ -580,6 +613,8 @@ export const GameHud: React.FC<{
 }> = ({
   hud,
   muted,
+  mobileSettings,
+  onUpdateMobileSettings,
   onToggleMute,
   onPause,
   onToggleCamera,
@@ -603,14 +638,25 @@ export const GameHud: React.FC<{
   const joyRef = useRef<HTMLDivElement>(null);
   const [joyOffset, setJoyOffset] = useState({ x: 0, y: 0 });
   const [joyActive, setJoyActive] = useState(false);
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showMovePad, setShowMovePad] = useState<boolean>(() => {
     if (typeof window === "undefined") return false;
     return (
       navigator.maxTouchPoints > 0 ||
       window.matchMedia("(pointer: coarse)").matches ||
-      window.innerWidth < 768
+      window.innerWidth < 900
     );
   });
+
+  const pulseHaptic = (ms = 12) => {
+    if (mobileSettings.haptics && typeof navigator !== "undefined" && navigator.vibrate) {
+      try {
+        navigator.vibrate(ms);
+      } catch {
+        // ignore unsupported browsers
+      }
+    }
+  };
 
   const handleJoystick = (clientX: number, clientY: number) => {
     const el = joyRef.current;
@@ -636,77 +682,198 @@ export const GameHud: React.FC<{
     onTouchMove(0, 0);
   };
 
+  const showJoystick =
+    mobileSettings.touchMoveStyle === "joystick" || mobileSettings.touchMoveStyle === "both";
+  const showDpad =
+    mobileSettings.touchMoveStyle === "dpad" || mobileSettings.touchMoveStyle === "both";
+
   return (
-    <div dir="rtl" className="fixed inset-0 z-30 pointer-events-none select-none flex flex-col justify-between p-3 sm:p-4">
+    <div
+      dir="rtl"
+      className="fixed inset-0 z-30 pointer-events-none select-none flex flex-col justify-between pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.65rem,env(safe-area-inset-bottom))] pl-[max(0.55rem,env(safe-area-inset-left))] pr-[max(0.55rem,env(safe-area-inset-right))] sm:p-4"
+    >
+      {showSettingsModal && (
+        <MobileSettingsModal
+          settings={mobileSettings}
+          onChange={onUpdateMobileSettings}
+          onClose={() => setShowSettingsModal(false)}
+        />
+      )}
+
       {/* TOP HUD */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        {/* Player HP, Rage, Hero */}
-        <div className="pointer-events-auto rounded-2xl border border-white/15 bg-slate-950/80 p-3 min-w-[230px] sm:min-w-[270px] space-y-2 shadow-xl">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <HeroEmblem heroId={hud.heroId} className="w-7 h-7" />
-              <div>
-                <div className="text-xs sm:text-sm font-black text-white">{hero.name}</div>
-                <div className="text-[10px] text-slate-400 font-bold">
-                  {hud.isFlying ? `في الجو (${hud.altitude}م)` : "على الأرض"}
+      <div className="flex flex-col gap-1.5 sm:gap-2">
+        <div className="flex items-start justify-between gap-2">
+          {/* Player HP, Rage, Hero */}
+          <div className="pointer-events-auto rounded-2xl border border-white/15 bg-slate-950/80 backdrop-blur-sm p-2 sm:p-3 w-[172px] sm:w-[270px] space-y-1 sm:space-y-2 shadow-xl">
+            <div className="flex items-center justify-between gap-1.5">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <HeroEmblem heroId={hud.heroId} className="w-5 h-5 sm:w-7 sm:h-7 shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-[11px] sm:text-sm font-black text-white truncate">
+                    {hero.name}
+                  </div>
+                  <div className="text-[9px] sm:text-[10px] text-slate-400 font-bold truncate">
+                    {hud.isFlying ? `في الجو (${hud.altitude}م)` : "على الأرض"}
+                  </div>
                 </div>
               </div>
+              <div className="flex gap-1 shrink-0">
+                {Array.from({ length: hud.maxDashCharges }).map((_, idx) => (
+                  <span
+                    key={idx}
+                    className={`w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full ${
+                      idx < hud.dashCharges ? "bg-sky-400" : "bg-slate-700"
+                    }`}
+                  />
+                ))}
+              </div>
             </div>
-            <div className="flex gap-1">
-              {Array.from({ length: hud.maxDashCharges }).map((_, idx) => (
-                <span
-                  key={idx}
-                  className={`w-2.5 h-2.5 rounded-full ${
-                    idx < hud.dashCharges ? "bg-sky-400" : "bg-slate-700"
-                  }`}
+
+            {/* HP Bar */}
+            <div className="space-y-0.5 sm:space-y-1">
+              <div className="flex justify-between text-[10px] sm:text-[11px] font-bold">
+                <span className="text-emerald-400">الصحة</span>
+                <span className="text-white font-mono-num">
+                  {hud.hp}/{hud.maxHp}
+                </span>
+              </div>
+              <div className="h-2 sm:h-2.5 rounded-full bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-gradient-to-l from-emerald-400 to-green-600 transition-all duration-150"
+                  style={{ width: `${hpPct}%` }}
                 />
-              ))}
+              </div>
             </div>
+
+            {/* Rage / Special Bar */}
+            <div className="space-y-0.5 sm:space-y-1">
+              <div className="flex justify-between text-[10px] sm:text-[11px] font-bold">
+                <span className="text-amber-400 truncate">{hero.buttons.special}</span>
+                <span className="text-amber-200 font-mono-num">{hud.rage}%</span>
+              </div>
+              <div className="h-1.5 sm:h-2 rounded-full bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-gradient-to-l from-amber-300 via-orange-500 to-red-500 transition-all duration-150"
+                  style={{ width: `${ragePct}%` }}
+                />
+              </div>
+            </div>
+            {hud.heroStatusText && (
+              <div className="rounded-lg bg-sky-500/15 border border-sky-400/30 px-1.5 py-0.5 text-[9px] sm:text-[10px] font-black text-sky-200 text-center truncate">
+                {hud.heroStatusText}
+              </div>
+            )}
           </div>
 
-          {/* HP Bar */}
-          <div className="space-y-1">
-            <div className="flex justify-between text-[11px] font-bold">
-              <span className="text-emerald-400">الصحة</span>
-              <span className="text-white font-mono-num">
-                {hud.hp} / {hud.maxHp}
-              </span>
+          {/* Desktop Center Objective */}
+          <div className="hidden md:flex flex-col items-center gap-2 max-w-md mx-auto">
+            <div className="rounded-2xl border border-white/15 bg-slate-950/80 px-4 py-2 text-center shadow-lg">
+              <div className="text-[11px] font-black text-sky-400">
+                مهمة {hud.missionId} / {hud.totalMissions} · {hud.missionTitle}
+              </div>
+              <div className="text-xs sm:text-sm font-bold text-white mt-0.5">
+                {hud.objectiveText}{" "}
+                {!hud.isRoaming && (
+                  <span className="text-amber-300 font-mono-num">
+                    ({hud.objectiveCurrent}/{hud.objectiveTarget})
+                  </span>
+                )}
+              </div>
             </div>
-            <div className="h-2.5 rounded-full bg-slate-800 overflow-hidden">
-              <div
-                className="h-full rounded-full bg-gradient-to-l from-emerald-400 to-green-600 transition-all duration-150"
-                style={{ width: `${hpPct}%` }}
-              />
-            </div>
+
+            {hud.isRoaming && hud.nextZoneName && (
+              <div className="rounded-xl border border-sky-400/40 bg-sky-950/85 px-3.5 py-1.5 flex items-center gap-2 text-xs font-black text-sky-200 shadow-lg">
+                <Compass
+                  className="w-4 h-4 text-sky-400"
+                  style={{ transform: `rotate(${hud.nextZoneBearing}deg)` }}
+                />
+                <span>
+                  بوابة {hud.nextZoneName} على بُعد{" "}
+                  <strong className="font-mono-num text-white">{hud.nextZoneDist}م</strong>
+                </span>
+              </div>
+            )}
+
+            {hud.bossHp > 0 && hud.bossMaxHp > 0 && (
+              <div className="w-80 rounded-xl border border-rose-500/40 bg-slate-950/90 p-2.5 shadow-xl">
+                <div className="flex justify-between text-xs font-black text-rose-300 mb-1">
+                  <span>{hud.bossName}</span>
+                  <span className="font-mono-num">
+                    {hud.bossHp} / {hud.bossMaxHp}
+                  </span>
+                </div>
+                <div className="h-2.5 rounded-full bg-slate-800 overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-l from-rose-500 to-red-700"
+                    style={{ width: `${(hud.bossHp / hud.bossMaxHp) * 100}%` }}
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
-          {/* Rage / Special Bar */}
-          <div className="space-y-1">
-            <div className="flex justify-between text-[11px] font-bold">
-              <span className="text-amber-400">{hero.buttons.special} (R)</span>
-              <span className="text-amber-200 font-mono-num">{hud.rage}%</span>
+          {/* Score, Combo, Camera, Audio, Settings, Pad Toggle, Pause */}
+          <div className="pointer-events-auto flex flex-col items-end gap-1.5">
+            <div className="flex flex-wrap justify-end items-center gap-1 sm:gap-1.5">
+              <button
+                onClick={() => setShowSettingsModal(true)}
+                className="p-2 rounded-xl border border-white/15 bg-slate-950/85 text-sky-300 hover:text-white cursor-pointer"
+                title="إعدادات الموبايل"
+              >
+                <Settings className="w-4 h-4" />
+              </button>
+              <button
+                onClick={() => setShowMovePad((v) => !v)}
+                className={`p-2 rounded-xl border transition cursor-pointer ${
+                  showMovePad
+                    ? "border-sky-400 bg-sky-500/25 text-sky-200"
+                    : "border-white/15 bg-slate-950/85 text-slate-200 hover:text-white"
+                }`}
+                title="إظهار / إخفاء أزرار اللمس"
+              >
+                <Gamepad2 className="w-4 h-4" />
+              </button>
+              <button
+                onClick={onToggleCamera}
+                className="p-2 rounded-xl border border-white/15 bg-slate-950/85 text-slate-200 hover:text-white cursor-pointer"
+                title="تبديل الكاميرا (V)"
+              >
+                <Video className="w-4 h-4" />
+              </button>
+              <button
+                onClick={onToggleMute}
+                className="p-2 rounded-xl border border-white/15 bg-slate-950/85 text-slate-200 hover:text-white cursor-pointer"
+                title="الصوت"
+              >
+                {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+              </button>
+              <button
+                onClick={onPause}
+                className="px-2.5 sm:px-3 py-2 rounded-xl border border-white/15 bg-slate-950/85 text-[11px] sm:text-xs font-black text-white hover:bg-slate-900 cursor-pointer"
+              >
+                إيقاف
+              </button>
             </div>
-            <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
-              <div
-                className="h-full rounded-full bg-gradient-to-l from-amber-300 via-orange-500 to-red-500 transition-all duration-150"
-                style={{ width: `${ragePct}%` }}
-              />
+
+            <div className="rounded-xl sm:rounded-2xl border border-white/15 bg-slate-950/80 px-2.5 sm:px-3.5 py-1 sm:py-2 text-left space-y-0.5">
+              <div className="text-[11px] sm:text-xs font-black text-amber-300 font-mono-num">
+                {hud.score.toLocaleString()} نقطة
+              </div>
+              <div className="text-[10px] sm:text-[11px] text-slate-300 font-mono-num">
+                الخصوم: {hud.kills}{" "}
+                {hud.combo > 1 ? `· ${hud.combo}x (${hud.comboRank})` : ""}
+              </div>
             </div>
           </div>
-          {hud.heroStatusText && (
-            <div className="rounded-lg bg-sky-500/15 border border-sky-400/30 px-2 py-1 text-[10px] font-black text-sky-200 text-center">
-              {hud.heroStatusText}
-            </div>
-          )}
         </div>
 
-        {/* Mission Objective + Boss Bar */}
-        <div className="flex flex-col items-center gap-2 max-w-md mx-auto">
-          <div className="rounded-2xl border border-white/15 bg-slate-950/80 px-4 py-2 text-center shadow-lg">
-            <div className="text-[11px] font-black text-sky-400">
-              مهمة {hud.missionId} / {hud.totalMissions} · {hud.missionTitle}
+        {/* Mobile Compact Objective Strip */}
+        <div className="flex md:hidden flex-col items-center gap-1.5">
+          <div className="rounded-xl border border-white/15 bg-slate-950/75 px-3 py-1 text-center shadow-md max-w-[92vw]">
+            <div className="text-[10px] font-black text-sky-400 truncate">
+              مهمة {hud.missionId}/{hud.totalMissions}: {hud.missionTitle}
             </div>
-            <div className="text-xs sm:text-sm font-bold text-white mt-0.5">
+            <div className="text-[11px] font-bold text-white truncate">
               {hud.objectiveText}{" "}
               {!hud.isRoaming && (
                 <span className="text-amber-300 font-mono-num">
@@ -716,30 +883,27 @@ export const GameHud: React.FC<{
             </div>
           </div>
 
-          {/* Roaming Portal Compass */}
           {hud.isRoaming && hud.nextZoneName && (
-            <div className="rounded-xl border border-sky-400/40 bg-sky-950/85 px-3.5 py-1.5 flex items-center gap-2 text-xs font-black text-sky-200 shadow-lg">
+            <div className="rounded-lg border border-sky-400/40 bg-sky-950/85 px-2.5 py-1 flex items-center gap-1.5 text-[10px] font-black text-sky-200">
               <Compass
-                className="w-4 h-4 text-sky-400"
+                className="w-3.5 h-3.5 text-sky-400"
                 style={{ transform: `rotate(${hud.nextZoneBearing}deg)` }}
               />
               <span>
-                بوابة {hud.nextZoneName} على بُعد{" "}
-                <strong className="font-mono-num text-white">{hud.nextZoneDist}م</strong>
+                {hud.nextZoneName}: <strong className="font-mono-num text-white">{hud.nextZoneDist}م</strong>
               </span>
             </div>
           )}
 
-          {/* Boss HP Bar */}
           {hud.bossHp > 0 && hud.bossMaxHp > 0 && (
-            <div className="w-64 sm:w-80 rounded-xl border border-rose-500/40 bg-slate-950/90 p-2.5 shadow-xl">
-              <div className="flex justify-between text-xs font-black text-rose-300 mb-1">
-                <span>{hud.bossName}</span>
+            <div className="w-60 rounded-xl border border-rose-500/40 bg-slate-950/85 px-2.5 py-1.5 shadow-lg">
+              <div className="flex justify-between text-[10px] font-black text-rose-300 mb-0.5">
+                <span className="truncate">{hud.bossName}</span>
                 <span className="font-mono-num">
-                  {hud.bossHp} / {hud.bossMaxHp}
+                  {hud.bossHp}/{hud.bossMaxHp}
                 </span>
               </div>
-              <div className="h-2.5 rounded-full bg-slate-800 overflow-hidden">
+              <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
                 <div
                   className="h-full bg-gradient-to-l from-rose-500 to-red-700"
                   style={{ width: `${(hud.bossHp / hud.bossMaxHp) * 100}%` }}
@@ -748,174 +912,147 @@ export const GameHud: React.FC<{
             </div>
           )}
         </div>
-
-        {/* Score, Combo, Camera, Audio, Pad Toggle, Pause */}
-        <div className="pointer-events-auto flex flex-col items-end gap-2">
-          <div className="flex items-center gap-1.5">
-            <button
-              onClick={() => setShowMovePad((v) => !v)}
-              className={`p-2 rounded-xl border transition cursor-pointer ${
-                showMovePad
-                  ? "border-sky-400 bg-sky-500/25 text-sky-200"
-                  : "border-white/15 bg-slate-950/85 text-slate-200 hover:text-white"
-              }`}
-              title="إظهار / إخفاء أزرار الحركة على الشاشة"
-            >
-              <Gamepad2 className="w-4 h-4" />
-            </button>
-            <button
-              onClick={onToggleCamera}
-              className="p-2 rounded-xl border border-white/15 bg-slate-950/85 text-slate-200 hover:text-white cursor-pointer"
-              title="تبديل الكاميرا (V)"
-            >
-              <Video className="w-4 h-4" />
-            </button>
-            <button
-              onClick={onToggleMute}
-              className="p-2 rounded-xl border border-white/15 bg-slate-950/85 text-slate-200 hover:text-white cursor-pointer"
-              title="الصوت"
-            >
-              {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-            </button>
-            <button
-              onClick={onPause}
-              className="px-3 py-2 rounded-xl border border-white/15 bg-slate-950/85 text-xs font-black text-white hover:bg-slate-900 cursor-pointer"
-            >
-              إيقاف (Esc)
-            </button>
-          </div>
-
-          <div className="rounded-2xl border border-white/15 bg-slate-950/80 px-3.5 py-2 text-left space-y-0.5">
-            <div className="text-xs font-black text-amber-300 font-mono-num">
-              {hud.score.toLocaleString()} نقطة
-            </div>
-            <div className="text-[11px] text-slate-300 font-mono-num">
-              الخصوم: {hud.kills} {hud.combo > 1 ? `· كومبو ${hud.combo}x (${hud.comboRank})` : ""}
-            </div>
-          </div>
-        </div>
       </div>
 
       {/* CENTER BANNER / FINISHER PROMPT */}
-      <div className="flex flex-col items-center justify-center gap-3 my-auto">
+      <div className="flex flex-col items-center justify-center gap-2.5 my-auto">
         {hud.bannerText && (
-          <div className="px-5 py-2.5 rounded-2xl border border-amber-400/40 bg-slate-950/90 text-amber-200 text-sm sm:text-base font-black shadow-2xl">
+          <div className="px-4 py-2 rounded-2xl border border-amber-400/40 bg-slate-950/90 text-amber-200 text-xs sm:text-base font-black shadow-2xl text-center">
             {hud.bannerText}
           </div>
         )}
         {hud.canExecuteFinisher && (
           <button
-            onClick={onFinisher}
-            className="pointer-events-auto px-5 py-2.5 rounded-2xl bg-gradient-to-l from-amber-500 to-red-600 text-white font-black text-sm shadow-xl border border-amber-300 cursor-pointer"
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              pulseHaptic(22);
+              onFinisher();
+            }}
+            className="pointer-events-auto px-5 py-2.5 rounded-2xl bg-gradient-to-l from-amber-500 to-red-600 text-white font-black text-xs sm:text-sm shadow-xl border border-amber-300 cursor-pointer touch-none active:scale-95"
           >
-            اضغط F — تنفيذ ضربة قاضية!
+            تنفيذ ضربة قاضية!
           </button>
         )}
       </div>
 
       {/* BOTTOM ACTION BAR + ON-SCREEN MOVEMENT CONTROLS (LTR so Move is ALWAYS Left & Combat is Right) */}
-      <div dir="ltr" className="flex items-end justify-between gap-3">
-        {/* Left: Virtual Joystick + D-Pad Movement Controls */}
+      <div dir="ltr" className="flex items-end justify-between gap-2">
+        {/* Left: Virtual Joystick and/or D-Pad Movement Controls */}
         {showMovePad ? (
-          <div className="pointer-events-auto flex items-end gap-2.5">
-            {/* Pointer-Capture Virtual Joystick */}
-            <div
-              ref={joyRef}
-              onPointerDown={(e) => {
-                e.currentTarget.setPointerCapture(e.pointerId);
-                setJoyActive(true);
-                handleJoystick(e.clientX, e.clientY);
-              }}
-              onPointerMove={(e) => {
-                if (joyActive) handleJoystick(e.clientX, e.clientY);
-              }}
-              onPointerUp={resetJoystick}
-              onPointerCancel={resetJoystick}
-              className="w-28 h-28 rounded-full border-2 border-sky-400/40 bg-slate-950/70 relative flex items-center justify-center touch-none cursor-grab active:cursor-grabbing shadow-xl"
-            >
-              <div className="absolute inset-2 rounded-full border border-white/10 pointer-events-none" />
-              <div
-                className="w-11 h-11 rounded-full bg-sky-400/85 border-2 border-white/70 shadow-lg pointer-events-none"
-                style={{ transform: `translate(${joyOffset.x}px, ${joyOffset.y}px)` }}
-              />
-            </div>
-
-            {/* Crisp 4-Way D-Pad + Vertical Ascend / Descend */}
-            <div className="flex flex-col items-center gap-1 bg-slate-950/70 border border-white/15 rounded-2xl p-1.5 shadow-xl">
+          <div
+            className="pointer-events-auto flex flex-col items-start gap-1.5 origin-bottom-left"
+            style={{ transform: `scale(${mobileSettings.controlScale})` }}
+          >
+            {/* Compact Ascend / Descend Altitude Pills */}
+            <div className="flex items-center gap-1.5">
               <button
                 onPointerDown={(e) => {
                   e.currentTarget.setPointerCapture(e.pointerId);
-                  onTouchMove(0, -1);
+                  pulseHaptic(10);
+                  onAscend(true);
                 }}
-                onPointerUp={() => onTouchMove(0, 0)}
-                onPointerCancel={() => onTouchMove(0, 0)}
-                className="w-9 h-9 rounded-xl bg-white/10 active:bg-sky-500/60 flex items-center justify-center text-white touch-none cursor-pointer"
-                aria-label="أمام"
+                onPointerUp={() => onAscend(false)}
+                onPointerCancel={() => onAscend(false)}
+                className="px-3 py-1.5 rounded-xl bg-sky-600/85 active:bg-sky-400 border border-sky-300/35 text-[11px] font-black text-white touch-none cursor-pointer shadow-lg"
               >
-                <ArrowUp className="w-4 h-4" />
+                ▲ صعود
               </button>
-              <div className="flex items-center gap-1">
-                <button
+              <button
+                onPointerDown={(e) => {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  pulseHaptic(10);
+                  onDescend(true);
+                }}
+                onPointerUp={() => onDescend(false)}
+                onPointerCancel={() => onDescend(false)}
+                className="px-3 py-1.5 rounded-xl bg-slate-800/85 active:bg-slate-600 border border-white/20 text-[11px] font-black text-white touch-none cursor-pointer shadow-lg"
+              >
+                ▼ هبوط
+              </button>
+            </div>
+
+            <div className="flex items-end gap-2">
+              {showJoystick && (
+                <div
+                  ref={joyRef}
                   onPointerDown={(e) => {
                     e.currentTarget.setPointerCapture(e.pointerId);
-                    onTouchMove(-1, 0);
+                    setJoyActive(true);
+                    handleJoystick(e.clientX, e.clientY);
                   }}
-                  onPointerUp={() => onTouchMove(0, 0)}
-                  onPointerCancel={() => onTouchMove(0, 0)}
-                  className="w-9 h-9 rounded-xl bg-white/10 active:bg-sky-500/60 flex items-center justify-center text-white touch-none cursor-pointer"
-                  aria-label="يسار"
-                >
-                  <ArrowLeft className="w-4 h-4" />
-                </button>
-                <button
-                  onPointerDown={(e) => {
-                    e.currentTarget.setPointerCapture(e.pointerId);
-                    onTouchMove(0, 1);
+                  onPointerMove={(e) => {
+                    if (joyActive) handleJoystick(e.clientX, e.clientY);
                   }}
-                  onPointerUp={() => onTouchMove(0, 0)}
-                  onPointerCancel={() => onTouchMove(0, 0)}
-                  className="w-9 h-9 rounded-xl bg-white/10 active:bg-sky-500/60 flex items-center justify-center text-white touch-none cursor-pointer"
-                  aria-label="خلف"
+                  onPointerUp={resetJoystick}
+                  onPointerCancel={resetJoystick}
+                  className="w-28 h-28 rounded-full border-2 border-sky-400/50 bg-slate-950/65 backdrop-blur-sm relative flex items-center justify-center touch-none cursor-grab active:cursor-grabbing shadow-xl"
                 >
-                  <ArrowDown className="w-4 h-4" />
-                </button>
-                <button
-                  onPointerDown={(e) => {
-                    e.currentTarget.setPointerCapture(e.pointerId);
-                    onTouchMove(1, 0);
-                  }}
-                  onPointerUp={() => onTouchMove(0, 0)}
-                  onPointerCancel={() => onTouchMove(0, 0)}
-                  className="w-9 h-9 rounded-xl bg-white/10 active:bg-sky-500/60 flex items-center justify-center text-white touch-none cursor-pointer"
-                  aria-label="يمين"
-                >
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="flex items-center gap-1 pt-0.5">
-                <button
-                  onPointerDown={(e) => {
-                    e.currentTarget.setPointerCapture(e.pointerId);
-                    onAscend(true);
-                  }}
-                  onPointerUp={() => onAscend(false)}
-                  onPointerCancel={() => onAscend(false)}
-                  className="px-2.5 py-1 rounded-lg bg-sky-600/80 active:bg-sky-400 text-[10px] font-black text-white touch-none cursor-pointer"
-                >
-                  صعود
-                </button>
-                <button
-                  onPointerDown={(e) => {
-                    e.currentTarget.setPointerCapture(e.pointerId);
-                    onDescend(true);
-                  }}
-                  onPointerUp={() => onDescend(false)}
-                  onPointerCancel={() => onDescend(false)}
-                  className="px-2.5 py-1 rounded-lg bg-slate-700/85 active:bg-slate-500 text-[10px] font-black text-white touch-none cursor-pointer"
-                >
-                  هبوط
-                </button>
-              </div>
+                  <div className="absolute inset-2.5 rounded-full border border-white/15 pointer-events-none" />
+                  <div
+                    className={`w-12 h-12 rounded-full border-2 shadow-lg pointer-events-none transition-colors ${
+                      joyActive
+                        ? "bg-sky-400 border-white"
+                        : "bg-sky-400/80 border-white/75"
+                    }`}
+                    style={{ transform: `translate(${joyOffset.x}px, ${joyOffset.y}px)` }}
+                  />
+                </div>
+              )}
+
+              {showDpad && (
+                <div className="flex flex-col items-center gap-1 bg-slate-950/70 backdrop-blur-sm border border-white/15 rounded-2xl p-1.5 shadow-xl">
+                  <button
+                    onPointerDown={(e) => {
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      onTouchMove(0, -1);
+                    }}
+                    onPointerUp={() => onTouchMove(0, 0)}
+                    onPointerCancel={() => onTouchMove(0, 0)}
+                    className="w-10 h-10 rounded-xl bg-white/12 active:bg-sky-500/70 flex items-center justify-center text-white touch-none cursor-pointer"
+                    aria-label="أمام"
+                  >
+                    <ArrowUp className="w-4 h-4" />
+                  </button>
+                  <div className="flex items-center gap-1">
+                    <button
+                      onPointerDown={(e) => {
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        onTouchMove(-1, 0);
+                      }}
+                      onPointerUp={() => onTouchMove(0, 0)}
+                      onPointerCancel={() => onTouchMove(0, 0)}
+                      className="w-10 h-10 rounded-xl bg-white/12 active:bg-sky-500/70 flex items-center justify-center text-white touch-none cursor-pointer"
+                      aria-label="يسار"
+                    >
+                      <ArrowLeft className="w-4 h-4" />
+                    </button>
+                    <button
+                      onPointerDown={(e) => {
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        onTouchMove(0, 1);
+                      }}
+                      onPointerUp={() => onTouchMove(0, 0)}
+                      onPointerCancel={() => onTouchMove(0, 0)}
+                      className="w-10 h-10 rounded-xl bg-white/12 active:bg-sky-500/70 flex items-center justify-center text-white touch-none cursor-pointer"
+                      aria-label="خلف"
+                    >
+                      <ArrowDown className="w-4 h-4" />
+                    </button>
+                    <button
+                      onPointerDown={(e) => {
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        onTouchMove(1, 0);
+                      }}
+                      onPointerUp={() => onTouchMove(0, 0)}
+                      onPointerCancel={() => onTouchMove(0, 0)}
+                      className="w-10 h-10 rounded-xl bg-white/12 active:bg-sky-500/70 flex items-center justify-center text-white touch-none cursor-pointer"
+                      aria-label="يمين"
+                    >
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         ) : (
@@ -980,73 +1117,142 @@ export const GameHud: React.FC<{
           />
         </div>
 
-        {/* Right: Touch / Tablet Combat Action Pad */}
-        <div dir="rtl" className="pointer-events-auto md:hidden grid grid-cols-3 gap-1.5">
-          <button
-            onClick={onLightAttack}
-            className="px-2.5 py-2 rounded-xl bg-red-600/90 text-white text-[11px] font-black active:scale-95"
-          >
-            {hero.buttons.attack}
-          </button>
-          <button
-            onClick={onHeavyAttack}
-            className="px-2.5 py-2 rounded-xl bg-amber-600/90 text-white text-[11px] font-black active:scale-95"
-          >
-            {hero.buttons.heavy}
-          </button>
-          <button
-            onClick={onSignature}
-            className="px-2.5 py-2 rounded-xl bg-sky-600/90 text-white text-[11px] font-black active:scale-95"
-          >
-            {hero.buttons.signature}
-          </button>
-          <button
-            onClick={onHeroPower}
-            disabled={hud.heroPowerCooldownRatio > 0.02}
-            className={`px-2.5 py-2 rounded-xl text-white text-[11px] font-black active:scale-95 ${
-              hud.heroPowerCooldownRatio > 0.02 ? "bg-slate-700/80 text-slate-400" : "bg-fuchsia-600/90"
-            }`}
-          >
-            {hero.buttons.heroPower}
-          </button>
-          <button
-            onClick={onToolThrow}
-            className="px-2.5 py-2 rounded-xl bg-emerald-600/90 text-white text-[11px] font-black active:scale-95"
-          >
-            {hero.buttons.tool}
-          </button>
-          <button
-            onClick={onFlight}
-            className="px-2.5 py-2 rounded-xl bg-indigo-600/90 text-white text-[11px] font-black active:scale-95"
-          >
-            {hero.buttons.mobility}
-          </button>
-          <button
-            onClick={onDash}
-            className="px-2.5 py-2 rounded-xl bg-slate-800/90 text-white text-[11px] font-black active:scale-95"
-          >
-            اندفاع
-          </button>
-          <button
-            onPointerDown={() => onDefense(true)}
-            onPointerUp={() => onDefense(false)}
-            onPointerLeave={() => onDefense(false)}
-            onPointerCancel={() => onDefense(false)}
-            className={`px-2.5 py-2 rounded-xl text-white text-[11px] font-black active:scale-95 ${
-              hud.defenseActive ? "bg-teal-500 ring-2 ring-teal-300" : "bg-teal-700/90"
-            }`}
-          >
-            {hero.buttons.defense}
-          </button>
-          <button
-            onClick={onRage}
-            disabled={hud.rage < hud.maxRage}
-            className={`px-2.5 py-2 rounded-xl text-white text-[11px] font-black active:scale-95 ${
-              hud.rage >= hud.maxRage ? "bg-orange-500" : "bg-slate-900/85 text-slate-500"
-            }`}
-          >
-            {hero.buttons.special}
-          </button>
+        {/* Right: Ergonomic Touch / Mobile Combat Action Pad */}
+        <div
+          dir="rtl"
+          className="pointer-events-auto md:hidden flex flex-col items-end gap-1.5 origin-bottom-right"
+          style={{ transform: `scale(${mobileSettings.controlScale})` }}
+        >
+          {/* Quick Utility Row: Flight + Dash + Shield */}
+          <div className="flex items-center gap-1.5">
+            <button
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                pulseHaptic(14);
+                onFlight();
+              }}
+              className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-black touch-none active:scale-95 shadow-lg ${
+                hud.isFlying
+                  ? "bg-indigo-500 border-indigo-200 text-white"
+                  : "bg-indigo-700/90 border-indigo-400/40 text-white"
+              }`}
+            >
+              {hero.buttons.mobility}
+            </button>
+            <button
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                pulseHaptic(12);
+                onDash();
+              }}
+              className="px-2.5 py-1.5 rounded-xl bg-slate-800/90 border border-white/20 text-white text-[11px] font-black touch-none active:scale-95 shadow-lg"
+            >
+              اندفاع ({hud.dashCharges})
+            </button>
+            <button
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                e.stopPropagation();
+                pulseHaptic(12);
+                onDefense(true);
+              }}
+              onPointerUp={() => onDefense(false)}
+              onPointerLeave={() => onDefense(false)}
+              onPointerCancel={() => onDefense(false)}
+              className={`px-2.5 py-1.5 rounded-xl border text-white text-[11px] font-black touch-none active:scale-95 shadow-lg ${
+                hud.defenseActive
+                  ? "bg-teal-500 border-teal-200 ring-2 ring-teal-300"
+                  : "bg-teal-700/90 border-teal-400/40"
+              }`}
+            >
+              {hero.buttons.defense}
+            </button>
+          </div>
+
+          {/* Skills & Attack Grid */}
+          <div className="grid grid-cols-3 gap-1.5">
+            <button
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                pulseHaptic(14);
+                onSignature();
+              }}
+              className="px-2.5 py-2 rounded-xl bg-sky-600/90 border border-sky-300/35 text-white text-[11px] font-black touch-none active:scale-95 shadow-lg"
+            >
+              {hero.buttons.signature}
+            </button>
+            <button
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                pulseHaptic(14);
+                onToolThrow();
+              }}
+              className="px-2.5 py-2 rounded-xl bg-emerald-600/90 border border-emerald-300/35 text-white text-[11px] font-black touch-none active:scale-95 shadow-lg"
+            >
+              {hero.buttons.tool}
+            </button>
+            <button
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                if (hud.heroPowerCooldownRatio <= 0.02) {
+                  pulseHaptic(18);
+                  onHeroPower();
+                }
+              }}
+              disabled={hud.heroPowerCooldownRatio > 0.02}
+              className={`relative overflow-hidden px-2.5 py-2 rounded-xl border text-[11px] font-black touch-none active:scale-95 shadow-lg ${
+                hud.heroPowerCooldownRatio > 0.02
+                  ? "bg-slate-800/85 border-white/10 text-slate-400"
+                  : "bg-fuchsia-600/90 border-fuchsia-300/40 text-white"
+              }`}
+            >
+              {hud.heroPowerCooldownRatio > 0.02 && (
+                <div
+                  className="absolute inset-x-0 bottom-0 bg-slate-950/75"
+                  style={{ height: `${Math.min(100, hud.heroPowerCooldownRatio * 100)}%` }}
+                />
+              )}
+              <span className="relative z-10">{hero.buttons.heroPower}</span>
+            </button>
+
+            <button
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                pulseHaptic(16);
+                onHeavyAttack();
+              }}
+              className="px-2.5 py-2.5 rounded-xl bg-amber-600/95 border border-amber-300/40 text-white text-[11px] font-black touch-none active:scale-95 shadow-lg"
+            >
+              {hero.buttons.heavy}
+            </button>
+            <button
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                if (hud.rage >= hud.maxRage) {
+                  pulseHaptic(24);
+                  onRage();
+                }
+              }}
+              disabled={hud.rage < hud.maxRage}
+              className={`px-2.5 py-2.5 rounded-xl border text-[11px] font-black touch-none active:scale-95 shadow-lg ${
+                hud.rage >= hud.maxRage
+                  ? "bg-gradient-to-t from-red-600 to-amber-500 border-amber-200 text-white animate-pulse"
+                  : "bg-slate-900/85 border-white/10 text-slate-500"
+              }`}
+            >
+              {hero.buttons.special}
+            </button>
+            <button
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                pulseHaptic(12);
+                onLightAttack();
+              }}
+              className="px-3 py-2.5 rounded-xl bg-gradient-to-t from-red-700 to-rose-500 border border-rose-300/50 text-white text-xs font-black touch-none active:scale-95 shadow-xl"
+            >
+              {hero.buttons.attack}
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -1115,40 +1321,223 @@ const SkillButton: React.FC<{
   );
 };
 
+/* ==================== 4B. MOBILE SETTINGS MODAL ==================== */
+export const MobileSettingsModal: React.FC<{
+  settings: MobileSettings;
+  onChange: (next: MobileSettings) => void;
+  onClose: () => void;
+}> = ({ settings, onChange, onClose }) => {
+  const update = <K extends keyof MobileSettings>(key: K, value: MobileSettings[K]) => {
+    onChange({ ...settings, [key]: value });
+  };
+
+  return (
+    <div
+      dir="rtl"
+      className="pointer-events-auto fixed inset-0 z-[95] flex items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto overscroll-contain"
+    >
+      <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-3xl border border-sky-400/30 bg-slate-950 p-5 sm:p-6 shadow-2xl space-y-4 my-auto text-right">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-sky-500/20 border border-sky-400/30 flex items-center justify-center text-sky-300">
+              <Sliders className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-base sm:text-lg font-black text-white">إعدادات الموبايل والتحكم</h3>
+              <p className="text-[11px] text-slate-400">تُحفظ تلقائياً وتُطبّق فوراً أثناء اللعب</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-slate-300 hover:text-white cursor-pointer"
+            aria-label="إغلاق"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Graphics Quality */}
+        <div className="space-y-1.5">
+          <label className="block text-xs font-black text-slate-200">جودة الرسومات وأداء البطارية</label>
+          <div className="grid grid-cols-3 gap-1.5 text-xs">
+            {[
+              { id: "auto" as const, label: "تلقائي ذكي" },
+              { id: "balanced" as const, label: "سلس 60fps" },
+              { id: "high" as const, label: "جودة عالية" },
+            ].map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => update("graphics", opt.id)}
+                className={`py-2 px-2 rounded-xl border font-bold cursor-pointer transition ${
+                  settings.graphics === opt.id
+                    ? "bg-sky-500/25 border-sky-400 text-white"
+                    : "bg-white/5 border-white/10 text-slate-300 hover:bg-white/10"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Movement Pad Style */}
+        <div className="space-y-1.5">
+          <label className="block text-xs font-black text-slate-200">أسلوب أزرار الحركة على الموبايل</label>
+          <div className="grid grid-cols-3 gap-1.5 text-xs">
+            {[
+              { id: "joystick" as const, label: "عصا تحكم" },
+              { id: "dpad" as const, label: "أسهم فقط" },
+              { id: "both" as const, label: "الاثنان معاً" },
+            ].map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => update("touchMoveStyle", opt.id)}
+                className={`py-2 px-2 rounded-xl border font-bold cursor-pointer transition ${
+                  settings.touchMoveStyle === opt.id
+                    ? "bg-emerald-500/25 border-emerald-400 text-white"
+                    : "bg-white/5 border-white/10 text-slate-300 hover:bg-white/10"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Camera Swipe Sensitivity */}
+        <div className="space-y-1.5">
+          <div className="flex justify-between text-xs font-black">
+            <span className="text-slate-200">حساسية تدوير الكاميرا باللمس</span>
+            <span className="text-sky-300 font-mono-num">{settings.cameraSensitivity.toFixed(2)}x</span>
+          </div>
+          <input
+            type="range"
+            min={0.5}
+            max={2.2}
+            step={0.05}
+            value={settings.cameraSensitivity}
+            onChange={(e) => update("cameraSensitivity", Number(e.target.value))}
+            className="w-full accent-sky-400 cursor-pointer"
+          />
+        </div>
+
+        {/* Touch Control Scale */}
+        <div className="space-y-1.5">
+          <div className="flex justify-between text-xs font-black">
+            <span className="text-slate-200">حجم أزرار اللمس</span>
+            <span className="text-amber-300 font-mono-num">{Math.round(settings.controlScale * 100)}%</span>
+          </div>
+          <input
+            type="range"
+            min={0.85}
+            max={1.25}
+            step={0.05}
+            value={settings.controlScale}
+            onChange={(e) => update("controlScale", Number(e.target.value))}
+            className="w-full accent-amber-400 cursor-pointer"
+          />
+        </div>
+
+        {/* Haptic Feedback */}
+        <div className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/5 px-3.5 py-2.5">
+          <div>
+            <div className="text-xs font-black text-white">اهتزاز اللمس (Haptics)</div>
+            <div className="text-[11px] text-slate-400">اهتزاز خفيف عند القتال والقفز</div>
+          </div>
+          <button
+            type="button"
+            onClick={() => update("haptics", !settings.haptics)}
+            className={`px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer transition ${
+              settings.haptics
+                ? "bg-emerald-500 text-slate-950"
+                : "bg-slate-800 text-slate-300"
+            }`}
+          >
+            {settings.haptics ? "مفعّل" : "معطّل"}
+          </button>
+        </div>
+
+        <div className="flex gap-2 pt-1">
+          <button
+            type="button"
+            onClick={() => onChange({ ...DEFAULT_MOBILE_SETTINGS })}
+            className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-slate-200 cursor-pointer"
+          >
+            إعادة ضبط
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex-1 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-xs sm:text-sm font-black text-white cursor-pointer"
+          >
+            حفظ وإغلاق
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 /* ==================== 5. PAUSE MODAL ==================== */
 export const PauseModal: React.FC<{
+  mobileSettings: MobileSettings;
+  onUpdateMobileSettings: (next: MobileSettings) => void;
   onResume: () => void;
   onRestart: () => void;
   onExit: () => void;
-}> = ({ onResume, onRestart, onExit }) => (
-  <div dir="rtl" className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-    <div className="w-full max-w-sm rounded-3xl border border-white/15 bg-slate-950 p-6 text-center space-y-4 shadow-2xl">
-      <Shield className="w-10 h-10 text-sky-400 mx-auto" />
-      <h2 className="text-2xl font-black text-white">إيقاف مؤقت</h2>
-      <div className="space-y-2.5">
-        <button
-          onClick={onResume}
-          className="w-full py-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-white font-black cursor-pointer"
-        >
-          متابعة القتال
-        </button>
-        <button
-          onClick={onRestart}
-          className="w-full py-3 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold cursor-pointer"
-        >
-          إعادة المهمة الحالية
-        </button>
-        <PWAInstallButton variant="menu" />
-        <button
-          onClick={onExit}
-          className="w-full py-3 rounded-xl bg-rose-600/80 hover:bg-rose-500 text-white font-bold cursor-pointer"
-        >
-          العودة للقائمة الرئيسية
-        </button>
+}> = ({ mobileSettings, onUpdateMobileSettings, onResume, onRestart, onExit }) => {
+  const [showSettings, setShowSettings] = useState(false);
+
+  return (
+    <div
+      dir="rtl"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto overscroll-contain"
+    >
+      {showSettings && (
+        <MobileSettingsModal
+          settings={mobileSettings}
+          onChange={onUpdateMobileSettings}
+          onClose={() => setShowSettings(false)}
+        />
+      )}
+      <div className="w-full max-w-sm rounded-3xl border border-white/15 bg-slate-950 p-5 sm:p-6 text-center space-y-4 shadow-2xl my-auto">
+        <Shield className="w-10 h-10 text-sky-400 mx-auto" />
+        <h2 className="text-2xl font-black text-white">إيقاف مؤقت</h2>
+        <div className="space-y-2.5">
+          <button
+            onClick={onResume}
+            className="w-full py-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-white font-black cursor-pointer"
+          >
+            متابعة القتال
+          </button>
+          <button
+            onClick={() => setShowSettings(true)}
+            className="w-full py-3 rounded-xl border border-sky-400/35 bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 font-bold flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Smartphone className="w-4 h-4" />
+            <span>إعدادات الموبايل والتحكم</span>
+          </button>
+          <button
+            onClick={onRestart}
+            className="w-full py-3 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold cursor-pointer"
+          >
+            إعادة المهمة الحالية
+          </button>
+          <PWAInstallButton variant="menu" />
+          <button
+            onClick={onExit}
+            className="w-full py-3 rounded-xl bg-rose-600/80 hover:bg-rose-500 text-white font-bold cursor-pointer"
+          >
+            العودة للقائمة الرئيسية
+          </button>
+        </div>
       </div>
     </div>
-  </div>
-);
+  );
+};
 
 /* ==================== 6. STARK UPGRADE MODAL ==================== */
 export const UpgradeModal: React.FC<{

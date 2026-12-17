@@ -1037,3 +1037,73 @@ export const SECTORS: SectorDef[] = [
   { name: "ميناء مانهاتن والجسور", x: 264, z: 176 },
   { name: "سانكتوم سانكتوروم · غرينتش", x: -176, z: 176 },
 ];
+
+export type GraphicsQuality = "auto" | "balanced" | "high";
+export type TouchMoveStyle = "joystick" | "dpad" | "both";
+
+export interface MobileSettings {
+  graphics: GraphicsQuality;
+  touchMoveStyle: TouchMoveStyle;
+  cameraSensitivity: number;
+  controlScale: number;
+  haptics: boolean;
+}
+
+export const DEFAULT_MOBILE_SETTINGS: MobileSettings = {
+  graphics: "auto",
+  touchMoveStyle: "joystick",
+  cameraSensitivity: 1.15,
+  controlScale: 1.0,
+  haptics: true,
+};
+
+const MOBILE_SETTINGS_KEY = "avengers3d_mobile_settings_v1";
+
+export function isMobileDevice(): boolean {
+  if (typeof window === "undefined") return false;
+  return (
+    navigator.maxTouchPoints > 0 ||
+    window.matchMedia("(pointer: coarse)").matches ||
+    window.innerWidth < 900
+  );
+}
+
+export function loadMobileSettings(): MobileSettings {
+  try {
+    const raw = localStorage.getItem(MOBILE_SETTINGS_KEY);
+    if (!raw) return { ...DEFAULT_MOBILE_SETTINGS };
+    const parsed = JSON.parse(raw) as Partial<MobileSettings>;
+    return {
+      graphics:
+        parsed.graphics === "balanced" || parsed.graphics === "high" || parsed.graphics === "auto"
+          ? parsed.graphics
+          : DEFAULT_MOBILE_SETTINGS.graphics,
+      touchMoveStyle:
+        parsed.touchMoveStyle === "joystick" ||
+        parsed.touchMoveStyle === "dpad" ||
+        parsed.touchMoveStyle === "both"
+          ? parsed.touchMoveStyle
+          : DEFAULT_MOBILE_SETTINGS.touchMoveStyle,
+      cameraSensitivity:
+        typeof parsed.cameraSensitivity === "number"
+          ? Math.max(0.5, Math.min(2.2, parsed.cameraSensitivity))
+          : DEFAULT_MOBILE_SETTINGS.cameraSensitivity,
+      controlScale:
+        typeof parsed.controlScale === "number"
+          ? Math.max(0.85, Math.min(1.25, parsed.controlScale))
+          : DEFAULT_MOBILE_SETTINGS.controlScale,
+      haptics: typeof parsed.haptics === "boolean" ? parsed.haptics : DEFAULT_MOBILE_SETTINGS.haptics,
+    };
+  } catch {
+    return { ...DEFAULT_MOBILE_SETTINGS };
+  }
+}
+
+export function saveMobileSettings(settings: MobileSettings): void {
+  try {
+    localStorage.setItem(MOBILE_SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // ignore storage failures
+  }
+}
+

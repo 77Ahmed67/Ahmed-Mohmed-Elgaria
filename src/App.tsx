@@ -19,8 +19,11 @@ import {
   INITIAL_HUD,
   MISSIONS,
   MapTheme,
+  MobileSettings,
   UpgradeDef,
+  loadMobileSettings,
   pickRandomUpgrades,
+  saveMobileSettings,
 } from "./game/types";
 
 type MenuStep = "splash" | "heroes" | "mission";
@@ -40,6 +43,7 @@ export function App() {
   const [upgrades, setUpgrades] = useState<UpgradeDef[]>(() => pickRandomUpgrades(3));
   const [clearedMissionId, setClearedMissionId] = useState<number>(1);
   const [muted, setMuted] = useState<boolean>(false);
+  const [mobileSettings, setMobileSettings] = useState<MobileSettings>(() => loadMobileSettings());
 
   useEffect(() => {
     const el = mountRef.current;
@@ -107,8 +111,14 @@ export function App() {
     setMuted(nextMuted);
   };
 
+  const handleUpdateMobileSettings = (next: MobileSettings) => {
+    setMobileSettings(next);
+    saveMobileSettings(next);
+    engineRef.current?.applyMobileSettings(next);
+  };
+
   return (
-    <main className="relative w-screen h-screen overflow-hidden bg-[#0e0b0b] select-none">
+    <main className="relative w-screen h-[100dvh] overflow-hidden bg-[#0e0b0b] select-none">
       {/* Fullscreen 3D WebGL Canvas */}
       <div ref={mountRef} className="w-full h-full" />
 
@@ -148,6 +158,7 @@ export function App() {
           difficulty={difficulty}
           highScore={hud.highScore}
           muted={muted}
+          mobileSettings={mobileSettings}
           onSelectHero={handleSelectHero}
           onSelectMap={handleSelectMap}
           onSelectMission={handleSelectMission}
@@ -156,6 +167,7 @@ export function App() {
             setDifficulty(d);
           }}
           onToggleMute={handleToggleMute}
+          onUpdateMobileSettings={handleUpdateMobileSettings}
           onBackToHeroes={() => {
             audioRef.current.playClick();
             setMenuStep("heroes");
@@ -171,6 +183,8 @@ export function App() {
         <GameHud
           hud={hud}
           muted={muted}
+          mobileSettings={mobileSettings}
+          onUpdateMobileSettings={handleUpdateMobileSettings}
           onToggleMute={handleToggleMute}
           onPause={() => engineRef.current?.pause()}
           onToggleCamera={() => engineRef.current?.toggleCamera()}
@@ -193,6 +207,8 @@ export function App() {
       {/* Modals */}
       {gameState === "PAUSED" && (
         <PauseModal
+          mobileSettings={mobileSettings}
+          onUpdateMobileSettings={handleUpdateMobileSettings}
           onResume={() => engineRef.current?.resume()}
           onRestart={() => engineRef.current?.startMission(hud.missionId, true)}
           onExit={() => {

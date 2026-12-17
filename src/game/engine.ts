@@ -28,7 +28,10 @@ import {
   MapTheme,
   MISSIONS,
   MissionDef,
+  MobileSettings,
   SECTORS,
+  isMobileDevice,
+  loadMobileSettings,
 } from "./types";
 import {
   BuildingCollider,
@@ -316,6 +319,7 @@ export class AvengersGameEngine {
   private touchCamId: number | null = null;
   private lastTouchCamX = 0;
   private lastTouchCamY = 0;
+  private touchCamSensitivity = 1.15;
   private keys = new Set<string>();
   private touchMove = { x: 0, y: 0 };
 
@@ -433,6 +437,7 @@ export class AvengersGameEngine {
     }
 
     this.bindInputs();
+    this.applyMobileSettings(loadMobileSettings());
 
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(container);
@@ -440,6 +445,30 @@ export class AvengersGameEngine {
 
     this.emitHud();
     this.loop();
+  }
+
+  public applyMobileSettings(settings: MobileSettings) {
+    this.touchCamSensitivity = settings.cameraSensitivity;
+    const isBalanced =
+      settings.graphics === "balanced" || (settings.graphics === "auto" && isMobileDevice());
+    const dprCap = this.isSoftwareGl ? 1 : isBalanced ? 1.35 : 2;
+    const targetDpr = Math.min(window.devicePixelRatio || 1, dprCap);
+    this.renderer.setPixelRatio(targetDpr);
+    if (this.composer) {
+      this.composer.setPixelRatio(targetDpr);
+    }
+    if (this.bloomPass) {
+      this.bloomPass.enabled = !isBalanced;
+    }
+    const targetShadowSize = this.isSoftwareGl || isBalanced ? 1024 : 2048;
+    if (this.keyLight.shadow.mapSize.width !== targetShadowSize) {
+      this.keyLight.shadow.mapSize.set(targetShadowSize, targetShadowSize);
+      if (this.keyLight.shadow.map) {
+        this.keyLight.shadow.map.dispose();
+        this.keyLight.shadow.map = null;
+      }
+    }
+    this.handleResize();
   }
 
   private handleResize = () => {
@@ -461,6 +490,7 @@ export class AvengersGameEngine {
     window.addEventListener("keydown", this.onKeyDown);
     window.addEventListener("keyup", this.onKeyUp);
     const dom = this.renderer.domElement;
+    dom.style.touchAction = "none";
     dom.addEventListener("mousedown", this.onMouseDown);
     window.addEventListener("mousemove", this.onMouseMove);
     window.addEventListener("mouseup", this.onMouseUp);
@@ -490,6 +520,7 @@ export class AvengersGameEngine {
   };
 
   private onCanvasTouchStart = (e: TouchEvent) => {
+    this.audio.unlock();
     if (this.gameState !== "PLAYING" || this.touchCamId !== null) return;
     const t = e.changedTouches[0];
     if (!t) return;
@@ -507,8 +538,12 @@ export class AvengersGameEngine {
         const dy = t.clientY - this.lastTouchCamY;
         this.lastTouchCamX = t.clientX;
         this.lastTouchCamY = t.clientY;
-        this.camYaw -= dx * 0.006;
-        this.camPitch = THREE.MathUtils.clamp(this.camPitch + dy * 0.0045, -0.35, 0.85);
+        this.camYaw -= dx * 0.006 * this.touchCamSensitivity;
+        this.camPitch = THREE.MathUtils.clamp(
+          this.camPitch + dy * 0.0045 * this.touchCamSensitivity,
+          -0.35,
+          0.85
+        );
         break;
       }
     }
@@ -3816,13 +3851,18 @@ export class AvengersGameEngine {
   private updateGameplayCamera(dt: number) {
     const horizSpeed = Math.hypot(this.pvx, this.pvz);
     const activeFlight = (this.isFlying || this.isSwinging) && !this.wallClimbing;
-    const targetFov = activeFlight && horizSpeed > 8 ? 58 + Math.min(9, (horizSpeed - 8) * 0.55) : 58;
+    const isPortrait = this.camera.aspect < 1;
+    const baseFov = isPortrait ? 65 + Math.min(11, (1 - this.camera.aspect) * 18) : 58;
+    const targetFov =
+      activeFlight && horizSpeed > 8 ? baseFov + Math.min(9, (horizSpeed - 8) * 0.55) : baseFov;
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
       this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 6, dt);
       this.camera.updateProjectionMatrix();
     }
 
-    const dist = this.cameraMode === "shoulder" ? (activeFlight ? 8.6 : 6.4) : 13.5;
+    const portraitDistBoost = isPortrait ? 1.4 : 0;
+    const dist =
+      (this.cameraMode === "shoulder" ? (activeFlight ? 8.6 : 6.4) : 13.5) + portraitDistBoost;
     const height = this.cameraMode === "shoulder" ? 2.8 + Math.sin(this.camPitch) * 3.5 : 8.5;
 
     const targetCamX = this.px - Math.sin(this.camYaw) * dist;
