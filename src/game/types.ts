@@ -1053,11 +1053,11 @@ export const DEFAULT_MOBILE_SETTINGS: MobileSettings = {
   graphics: "auto",
   touchMoveStyle: "joystick",
   cameraSensitivity: 1.15,
-  controlScale: 0.78,
+  controlScale: 0.8,
   haptics: true,
 };
 
-const MOBILE_SETTINGS_KEY = "avengers3d_mobile_settings_v1";
+const MOBILE_SETTINGS_KEY = "avengers3d_mobile_settings_v5";
 
 export function isMobileDevice(): boolean {
   if (typeof window === "undefined") return false;
@@ -1090,7 +1090,7 @@ export function loadMobileSettings(): MobileSettings {
           : DEFAULT_MOBILE_SETTINGS.cameraSensitivity,
       controlScale:
         typeof parsed.controlScale === "number"
-          ? Math.max(0.85, Math.min(1.25, parsed.controlScale))
+          ? Math.max(0.5, Math.min(1.25, parsed.controlScale))
           : DEFAULT_MOBILE_SETTINGS.controlScale,
       haptics: typeof parsed.haptics === "boolean" ? parsed.haptics : DEFAULT_MOBILE_SETTINGS.haptics,
     };
