@@ -1,0 +1,6 @@
+{
+  "name": "Avengers 3D Heroes: Open Worlds & 100 Missions",
+  "description": "An immersive superhero action game and mission simulator featuring Avengers heroes, open worlds, and AI-powered mission generators.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
