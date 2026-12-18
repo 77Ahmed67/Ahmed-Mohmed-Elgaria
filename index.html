@@ -4,22 +4,81 @@
     <meta charset="UTF-8" />
     <script>
       (function() {
-        const origError = console.error;
-        console.error = function(...args) {
-          if (
-            typeof args[0] === 'string' &&
-            (args[0].includes('[vite]') || args[0].includes('WebSocket') || args[0].includes('ws:'))
-          ) {
-            return;
+        var isViteWsMsg = function(v) {
+          if (!v) return false;
+          var s = typeof v === 'string' ? v : (v.message || '') + ' ' + (v.stack || '') + ' ' + String(v);
+          return s.indexOf('[vite]') !== -1 || s.indexOf('WebSocket closed without opened') !== -1 || s.indexOf('@vite/client') !== -1;
+        };
+        var origError = console.error;
+        console.error = function() {
+          for (var i = 0; i < arguments.length; i++) {
+            if (isViteWsMsg(arguments[i])) return;
           }
-          return origError.apply(console, args);
+          return origError.apply(console, arguments);
         };
         window.addEventListener('error', function(e) {
-          if (e.message && (e.message.includes('WebSocket') || e.message.includes('[vite]'))) {
+          if (isViteWsMsg(e.message) || isViteWsMsg(e.error) || isViteWsMsg(e.filename)) {
             e.stopImmediatePropagation();
             e.preventDefault();
           }
         }, true);
+        window.addEventListener('unhandledrejection', function(e) {
+          if (isViteWsMsg(e.reason)) {
+            e.stopImmediatePropagation();
+            e.preventDefault();
+          }
+        }, true);
+        var NativeWS = window.WebSocket;
+        if (NativeWS) {
+          window.WebSocket = function(url, protocols) {
+            var p = Array.isArray(protocols) ? protocols.join(',') : String(protocols || '');
+            if (p.indexOf('vite-hmr') !== -1 || p.indexOf('vite-ping') !== -1) {
+              var listeners = {};
+              var sock = {
+                url: url,
+                protocol: p,
+                readyState: 0,
+                CONNECTING: 0,
+                OPEN: 1,
+                CLOSING: 2,
+                CLOSED: 3,
+                addEventListener: function(type, fn) {
+                  if (!listeners[type]) listeners[type] = [];
+                  listeners[type].push(fn);
+                },
+                removeEventListener: function(type, fn) {
+                  if (!listeners[type]) return;
+                  listeners[type] = listeners[type].filter(function(f) { return f !== fn; });
+                },
+                dispatchEvent: function(ev) {
+                  var list = listeners[ev.type] || [];
+                  for (var j = 0; j < list.length; j++) {
+                    try { list[j].call(sock, ev); } catch (_) {}
+                  }
+                  var prop = sock['on' + ev.type];
+                  if (typeof prop === 'function') try { prop.call(sock, ev); } catch (_) {}
+                },
+                send: function() {},
+                close: function() {
+                  sock.readyState = 3;
+                }
+              };
+              setTimeout(function() {
+                if (sock.readyState === 0) {
+                  sock.readyState = 1;
+                  sock.dispatchEvent(new Event('open'));
+                }
+              }, 20);
+              return sock;
+            }
+            return protocols !== undefined ? new NativeWS(url, protocols) : new NativeWS(url);
+          };
+          window.WebSocket.prototype = NativeWS.prototype;
+          window.WebSocket.CONNECTING = 0;
+          window.WebSocket.OPEN = 1;
+          window.WebSocket.CLOSING = 2;
+          window.WebSocket.CLOSED = 3;
+        }
       })();
     </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />

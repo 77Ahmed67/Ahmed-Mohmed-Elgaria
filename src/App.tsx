@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ChapterCutsceneOverlay,
   GameHud,
   HeroGalleryScreen,
+  MissionWipeOverlay,
   PauseModal,
   ResultModal,
   RotateDeviceHint,
@@ -22,10 +24,14 @@ import {
   MapTheme,
   MobileSettings,
   UpgradeDef,
+  loadMissionStars,
   loadMobileSettings,
+  loadSeriesChampionHero,
   pickRandomUpgrades,
   requestLandscapeOrientation,
+  saveMissionStar,
   saveMobileSettings,
+  saveSeriesChampionHero,
 } from "./game/types";
 
 type MenuStep = "splash" | "heroes" | "mission";
@@ -37,7 +43,7 @@ export function App() {
 
   const [gameState, setGameState] = useState<GameState>("TITLE_MENU");
   const [menuStep, setMenuStep] = useState<MenuStep>("splash");
-  const [selectedHero, setSelectedHero] = useState<HeroId>("spiderman");
+  const [selectedHero, setSelectedHero] = useState<HeroId>("ironman");
   const [selectedMap, setSelectedMap] = useState<MapTheme>("newyork");
   const [selectedMissionId, setSelectedMissionId] = useState<number>(1);
   const [difficulty, setDifficulty] = useState<Difficulty>("spartan");
@@ -46,17 +52,39 @@ export function App() {
   const [clearedMissionId, setClearedMissionId] = useState<number>(1);
   const [muted, setMuted] = useState<boolean>(false);
   const [mobileSettings, setMobileSettings] = useState<MobileSettings>(() => loadMobileSettings());
+  const [missionStars, setMissionStars] = useState<Record<number, number>>(() => loadMissionStars());
+  const [championHeroId, setChampionHeroId] = useState<HeroId | null>(() => loadSeriesChampionHero());
+  const [heroMergeAnim, setHeroMergeAnim] = useState<boolean>(false);
+  const [wipeInfo, setWipeInfo] = useState<{ missionId: number; stars: number } | null>(null);
+  const [chapterCutscene, setChapterCutscene] = useState<number | null>(null);
+
+  const hudRef = useRef<HudState>(INITIAL_HUD);
+  const lastClearedStarsRef = useRef<number>(3);
+  const wipeTimerRef = useRef<number | null>(null);
+  const mergeTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     const el = mountRef.current;
     if (!el) return;
 
     const engine = new AvengersGameEngine(el, audioRef.current, {
-      onHudChange: (nextHud) => setHud(nextHud),
+      onHudChange: (nextHud) => {
+        hudRef.current = nextHud;
+        setHud(nextHud);
+      },
       onStateChange: (nextState) => setGameState(nextState),
       onMissionVictory: (missionId, _isBoss, isFinal) => {
         setClearedMissionId(missionId);
-        if (!isFinal) {
+        const latestHud = hudRef.current;
+        const hpRatio = latestHud.maxHp > 0 ? latestHud.hp / latestHud.maxHp : 1;
+        const stars = hpRatio >= 0.72 ? 3 : hpRatio >= 0.4 ? 2 : 1;
+        lastClearedStarsRef.current = stars;
+        setMissionStars(saveMissionStar(missionId, stars));
+
+        if (isFinal) {
+          saveSeriesChampionHero(latestHud.heroId);
+          setChampionHeroId(latestHud.heroId);
+        } else {
           setUpgrades(pickRandomUpgrades(3));
         }
       },
@@ -64,6 +92,8 @@ export function App() {
 
     engineRef.current = engine;
     return () => {
+      if (wipeTimerRef.current) window.clearTimeout(wipeTimerRef.current);
+      if (mergeTimerRef.current) window.clearTimeout(mergeTimerRef.current);
       engine.destroy();
       engineRef.current = null;
     };
@@ -93,10 +123,25 @@ export function App() {
     engineRef.current?.previewMap(selectedMap, missionId);
   };
 
+  const triggerMissionWipe = useCallback((missionId: number, stars: number) => {
+    if (wipeTimerRef.current) window.clearTimeout(wipeTimerRef.current);
+    setWipeInfo({ missionId, stars });
+    wipeTimerRef.current = window.setTimeout(() => {
+      setWipeInfo(null);
+      wipeTimerRef.current = null;
+    }, 450);
+  }, []);
+
+  const handleFinishCutscene = useCallback(() => {
+    engineRef.current?.endChapterCutscene();
+    setChapterCutscene(null);
+  }, []);
+
   const handleLaunchMission = () => {
     audioRef.current.unlock();
     audioRef.current.playClick();
     requestLandscapeOrientation();
+    triggerMissionWipe(selectedMissionId, missionStars[selectedMissionId] || 0);
     engineRef.current?.previewMap(selectedMap, selectedMissionId);
     engineRef.current?.startNewCampaign(selectedHero, difficulty, selectedMap);
     engineRef.current?.startMission(selectedMissionId, true);
@@ -106,6 +151,7 @@ export function App() {
     audioRef.current.unlock();
     audioRef.current.playClick();
     requestLandscapeOrientation();
+    triggerMissionWipe(selectedMissionId, missionStars[selectedMissionId] || 0);
     engineRef.current?.startNewCampaign(selectedHero, difficulty, selectedMap);
     engineRef.current?.startMission(selectedMissionId, true);
   };
@@ -142,9 +188,16 @@ export function App() {
         <HeroGalleryScreen
           selectedHero={selectedHero}
           onSelectHero={handleSelectHero}
+          onStartHeroZoom={() => engineRef.current?.triggerHeroSelectZoom()}
           onContinueToMission={() => {
             audioRef.current.unlock();
             audioRef.current.playClick();
+            setHeroMergeAnim(true);
+            if (mergeTimerRef.current) window.clearTimeout(mergeTimerRef.current);
+            mergeTimerRef.current = window.setTimeout(() => {
+              setHeroMergeAnim(false);
+              mergeTimerRef.current = null;
+            }, 460);
             setMenuStep("mission");
           }}
           onBack={() => {
@@ -163,6 +216,9 @@ export function App() {
           highScore={hud.highScore}
           muted={muted}
           mobileSettings={mobileSettings}
+          missionStars={missionStars}
+          championHeroId={championHeroId}
+          heroMergeAnim={heroMergeAnim}
           onSelectHero={handleSelectHero}
           onSelectMap={handleSelectMap}
           onSelectMission={handleSelectMission}
@@ -229,6 +285,14 @@ export function App() {
           onSelect={(upgradeId) => {
             audioRef.current.playClick();
             engineRef.current?.applyUpgrade(upgradeId);
+            if (clearedMissionId % 20 === 0 && clearedMissionId < 120) {
+              const completedChapter = Math.floor(clearedMissionId / 20);
+              engineRef.current?.startChapterCutscene(completedChapter);
+              setChapterCutscene(completedChapter);
+            } else {
+              const nextMissionId = Math.min(120, clearedMissionId + 1);
+              triggerMissionWipe(nextMissionId, lastClearedStarsRef.current);
+            }
           }}
         />
       )}
@@ -250,6 +314,17 @@ export function App() {
             engineRef.current?.returnToTitle();
             setMenuStep("mission");
           }}
+        />
+      )}
+
+      {wipeInfo && (
+        <MissionWipeOverlay missionId={wipeInfo.missionId} stars={wipeInfo.stars} />
+      )}
+
+      {chapterCutscene !== null && (
+        <ChapterCutsceneOverlay
+          completedChapter={chapterCutscene}
+          onFinish={handleFinishCutscene}
         />
       )}
 

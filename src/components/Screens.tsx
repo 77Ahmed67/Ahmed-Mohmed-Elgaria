@@ -7,11 +7,13 @@ import {
   HERO_LIST,
   HeroId,
   HudState,
+  LOCOMOTION_BADGES,
   MAPS,
   MISSIONS,
   MapTheme,
   MobileSettings,
   UpgradeDef,
+  formatMissionCode,
   isMobileDevice,
   requestLandscapeOrientation,
 } from "../game/types";
@@ -22,7 +24,10 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  Award,
+  CheckCircle2,
   ChevronRight,
+  Clock,
   Compass,
   Gamepad2,
   Maximize,
@@ -34,6 +39,7 @@ import {
   Sliders,
   Smartphone,
   Sparkles,
+  Star,
   Swords,
   Trophy,
   Video,
@@ -61,15 +67,14 @@ export const SplashScreen: React.FC<{
         <div className="space-y-2">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs font-bold">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>عالم مفتوح ثلاثي الأبعاد · 12 بطلاً · 120 مهمة</span>
+            <span>عالم مفتوح ثلاثي الأبعاد · 12 بطلاً · 6 فصول · 120 مهمة</span>
           </div>
           <h1 className="text-3xl sm:text-5xl font-black text-white tracking-tight">
             أبطال الأفنجرز <span className="text-sky-400">3D</span>
           </h1>
           <p className="text-sm sm:text-base text-slate-300 max-w-xl mx-auto leading-relaxed">
-            حلّق بين ناطحات السحاب في نيويورك، تأرجح بالشباك فوق تايمز سكوير، أطلق
-            أشعة الليزر ومطرقة ميولنير ودرع الفايبرانيوم المرتد في حملة ضخمة من
-            120 مهمة قتالية.
+            من الاستنفار وتأمين المقر حتى إغلاق قلب المفاعل والنجاة من الانهيار — قد
+            الأبطال الـ 12 في حملة قصصية من 6 فصول و120 مهمة مترابطة داخل مدينة مفتوحة.
           </p>
         </div>
 
@@ -119,13 +124,24 @@ export const HeroGalleryScreen: React.FC<{
   onSelectHero: (id: HeroId) => void;
   onContinueToMission: () => void;
   onBack: () => void;
-}> = ({ selectedHero, onSelectHero, onContinueToMission, onBack }) => {
+  onStartHeroZoom?: () => void;
+}> = ({ selectedHero, onSelectHero, onContinueToMission, onBack, onStartHeroZoom }) => {
   const hero = HEROES[selectedHero];
   const currentIdx = HERO_LIST.findIndex((h) => h.id === selectedHero);
+  const [isZooming, setIsZooming] = useState(false);
 
   const stepHero = (delta: number) => {
     const next = (currentIdx + delta + HERO_LIST.length) % HERO_LIST.length;
     onSelectHero(HERO_LIST[next].id);
+  };
+
+  const handleConfirmHero = () => {
+    if (isZooming) return;
+    setIsZooming(true);
+    onStartHeroZoom?.();
+    window.setTimeout(() => {
+      onContinueToMission();
+    }, 310);
   };
 
   return (
@@ -144,14 +160,14 @@ export const HeroGalleryScreen: React.FC<{
         </button>
 
         <div className="text-center">
-          <div className="text-xs text-sky-400 font-bold">معرض الأبطال الخارقين</div>
+          <div className="text-xs text-sky-400 font-bold">معرض الـ 12 بطلاً · معاينة Idle حية</div>
           <div className="text-sm sm:text-base font-black text-white">
-            اختر بطلك قبل الدخول في عالم نيويورك
+            اختر بطلك قبل الاندماج في المهمة 001/120
           </div>
         </div>
 
         <button
-          onClick={onContinueToMission}
+          onClick={handleConfirmHero}
           className="px-4 py-2 rounded-xl bg-gradient-to-l from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white text-xs sm:text-sm font-black shadow-lg cursor-pointer flex items-center gap-1.5"
         >
           <span>اختيار المهمة</span>
@@ -162,16 +178,35 @@ export const HeroGalleryScreen: React.FC<{
       {/* Middle: Left Hero Story & Right Hero Stats */}
       <div className="flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-4 my-auto py-2">
         {/* Story Card */}
-        <div className="pointer-events-auto w-full lg:max-w-sm rounded-2xl border border-white/15 bg-slate-950/80 backdrop-blur-md p-4 sm:p-5 space-y-3">
+        <div
+          className={`pointer-events-auto w-full lg:max-w-sm rounded-2xl border bg-slate-950/85 backdrop-blur-md p-4 sm:p-5 space-y-3 transition-transform ${
+            isZooming ? "animate-hero-zoom-merge" : ""
+          }`}
+          style={{ borderColor: `${hero.accentHex}55` }}
+        >
           <div className="flex items-center gap-3">
             <div
-              className="w-12 h-12 rounded-2xl flex items-center justify-center border border-white/20 shrink-0"
-              style={{ backgroundColor: `${hero.accentHex}22` }}
+              className="w-12 h-12 rounded-2xl flex items-center justify-center border shrink-0 animate-hero-idle"
+              style={{
+                backgroundColor: `${hero.accentHex}26`,
+                borderColor: `${hero.accentHex}88`,
+              }}
             >
               <HeroEmblem heroId={hero.id} className="w-8 h-8" />
             </div>
             <div>
-              <div className="text-xs font-bold text-slate-400">{hero.origin}</div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-bold text-slate-400">{hero.origin}</span>
+                <span
+                  className="px-1.5 py-0.5 rounded text-[10px] font-black"
+                  style={{
+                    backgroundColor: `${hero.accentHex}26`,
+                    color: hero.accentHex,
+                  }}
+                >
+                  {LOCOMOTION_BADGES[hero.locomotion]}
+                </span>
+              </div>
               <h2 className="text-xl font-black text-white">{hero.name}</h2>
               <div className="text-xs font-bold" style={{ color: hero.accentHex }}>
                 {hero.title}
@@ -272,23 +307,44 @@ export const HeroGalleryScreen: React.FC<{
         </div>
       </div>
 
-      {/* Bottom 12-Hero Strip */}
-      <div className="pointer-events-auto rounded-2xl border border-white/15 bg-slate-950/85 backdrop-blur-md p-2.5">
-        <div className="flex gap-2 overflow-x-auto scrollbar-thin pb-1">
+      {/* Structured 12-Hero Grid (Icon + Accent Color + Motion Class Badge) */}
+      <div className="pointer-events-auto rounded-2xl border border-white/15 bg-slate-950/88 backdrop-blur-md p-2.5">
+        <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-1.5 sm:gap-2">
           {HERO_LIST.map((h) => {
             const active = h.id === selectedHero;
             return (
               <button
                 key={h.id}
                 onClick={() => onSelectHero(h.id)}
-                className={`shrink-0 flex items-center gap-2 px-3 py-2 rounded-xl border transition cursor-pointer ${
+                className={`flex items-center gap-2 px-2.5 py-2 rounded-xl border text-right transition cursor-pointer ${
                   active
-                    ? "bg-white/15 border-sky-400 text-white shadow-md shadow-sky-500/20"
+                    ? "bg-white/15 text-white shadow-md animate-hero-idle"
                     : "bg-white/5 border-white/10 text-slate-300 hover:bg-white/10"
                 }`}
+                style={
+                  active
+                    ? { borderColor: h.accentHex, boxShadow: `0 0 14px ${h.accentHex}33` }
+                    : undefined
+                }
               >
-                <HeroEmblem heroId={h.id} className="w-6 h-6 shrink-0" />
-                <span className="text-xs font-extrabold whitespace-nowrap">{h.name}</span>
+                <div
+                  className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border"
+                  style={{
+                    backgroundColor: `${h.accentHex}24`,
+                    borderColor: `${h.accentHex}66`,
+                  }}
+                >
+                  <HeroEmblem heroId={h.id} className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-black truncate">{h.name}</div>
+                  <div
+                    className="text-[9px] font-bold truncate"
+                    style={{ color: h.accentHex }}
+                  >
+                    {LOCOMOTION_BADGES[h.locomotion]}
+                  </div>
+                </div>
               </button>
             );
           })}
@@ -307,6 +363,9 @@ export const TitleMissionScreen: React.FC<{
   highScore: number;
   muted: boolean;
   mobileSettings: MobileSettings;
+  missionStars?: Record<number, number>;
+  championHeroId?: HeroId | null;
+  heroMergeAnim?: boolean;
   onSelectHero: (id: HeroId) => void;
   onSelectMap: (map: MapTheme) => void;
   onSelectMission: (id: number) => void;
@@ -323,6 +382,9 @@ export const TitleMissionScreen: React.FC<{
   highScore,
   muted,
   mobileSettings,
+  missionStars = {},
+  championHeroId = null,
+  heroMergeAnim = false,
   onSelectHero,
   onSelectMap,
   onSelectMission,
@@ -341,6 +403,7 @@ export const TitleMissionScreen: React.FC<{
   }, [mission.chapter]);
 
   const chapterMissions = MISSIONS.filter((m) => m.chapter === activeChapter);
+  const activeChapterObj = CHAPTERS[activeChapter - 1] || CHAPTERS[0];
   const hero = HEROES[selectedHero];
   const mapDef = MAPS[selectedMap];
 
@@ -359,13 +422,34 @@ export const TitleMissionScreen: React.FC<{
             <ChevronRight className="w-4 h-4" />
             <span>الأبطال</span>
           </button>
-          <div className="flex items-center gap-2">
+          <div
+            className={`flex items-center gap-2 rounded-xl border px-2.5 py-1 ${
+              heroMergeAnim ? "animate-mission-badge-merge" : ""
+            }`}
+            style={{
+              backgroundColor: `${hero.accentHex}18`,
+              borderColor: `${hero.accentHex}55`,
+            }}
+          >
             <HeroEmblem heroId={selectedHero} className="w-7 h-7" />
             <div>
-              <div className="text-xs sm:text-sm font-black text-white">{hero.name}</div>
-              <div className="text-[10px] sm:text-[11px] text-sky-400 font-bold">{mapDef.name}</div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs sm:text-sm font-black text-white">{hero.name}</span>
+                <span className="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 font-mono-num text-[10px] font-black">
+                  {formatMissionCode(selectedMissionId)}
+                </span>
+              </div>
+              <div className="text-[10px] sm:text-[11px] text-sky-400 font-bold">
+                {LOCOMOTION_BADGES[hero.locomotion]} · {mapDef.name}
+              </div>
             </div>
           </div>
+          {championHeroId && (
+            <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-[11px] font-black">
+              <Award className="w-3.5 h-3.5" />
+              <span>بطل الـ 120: {HEROES[championHeroId].name}</span>
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
@@ -405,63 +489,100 @@ export const TitleMissionScreen: React.FC<{
       <div className="pointer-events-auto my-auto grid grid-cols-1 lg:grid-cols-12 gap-4 py-3">
         {/* Chapters & 120 Missions Selector */}
         <div className="lg:col-span-8 rounded-2xl border border-white/15 bg-slate-950/88 backdrop-blur-md p-4 space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base sm:text-lg font-black text-white">
-              خريطة الحملة — 12 فصلاً (120 مهمة)
+              خريطة القصة — 6 فصول (120 مهمة)
             </h2>
-            <span className="text-xs font-bold text-sky-400">
-              المهمة المحددة: #{selectedMissionId}
+            <span className="text-xs font-black text-sky-300 font-mono-num bg-sky-500/15 border border-sky-400/30 px-2.5 py-0.5 rounded-lg">
+              المهمة {formatMissionCode(selectedMissionId)} · {activeChapterObj.missionRange}
             </span>
           </div>
 
-          {/* 12 Chapters Tabs */}
-          <div className="flex gap-1.5 overflow-x-auto scrollbar-thin pb-1">
+          {/* 6 Story Chapters Tabs */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {CHAPTERS.map((ch) => {
               const isAct = ch.chapter === activeChapter;
               return (
                 <button
                   key={ch.chapter}
                   onClick={() => {
+                    const firstMissionId = (ch.chapter - 1) * 20 + 1;
                     setActiveChapter(ch.chapter);
-                    onSelectMission((ch.chapter - 1) * 10 + 1);
-                    onSelectHero(ch.heroId);
+                    onSelectMission(firstMissionId);
                   }}
-                  className={`shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                  className={`p-2 rounded-xl text-right border transition cursor-pointer ${
                     isAct
-                      ? "bg-sky-500/25 border-sky-400 text-white"
+                      ? "bg-sky-500/20 border-sky-400 text-white shadow-sm shadow-sky-500/20"
                       : "bg-white/5 border-white/10 text-slate-300 hover:bg-white/10"
                   }`}
                 >
-                  <HeroEmblem heroId={ch.heroId} className="w-4 h-4" />
-                  <span>فصل {ch.chapter}</span>
+                  <div className="flex items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <HeroEmblem heroId={ch.heroId} className="w-4 h-4 shrink-0" />
+                      <span className="text-xs font-black truncate">
+                        {ch.chapter}. {ch.chapterName}
+                      </span>
+                    </div>
+                    <span className="text-[10px] font-mono-num text-amber-300 shrink-0">
+                      {ch.missionRange}
+                    </span>
+                  </div>
+                  <div className="text-[10px] text-slate-400 truncate mt-0.5">
+                    {ch.storyArc}
+                  </div>
                 </button>
               );
             })}
           </div>
 
-          {/* 10 Missions of Active Chapter */}
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+          {/* Active Chapter Story & 12-Hero Link Card */}
+          <div className="rounded-xl border border-amber-400/25 bg-gradient-to-l from-amber-500/10 via-slate-900/70 to-sky-500/10 p-3 space-y-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-black text-amber-300">
+                المحور القصصي: {activeChapterObj.storyArc}
+              </div>
+              <div className="text-[11px] font-bold text-sky-300">
+                دور الـ 12 بطلاً: {activeChapterObj.heroesRole}
+              </div>
+            </div>
+            <p className="text-[11px] text-slate-300 leading-relaxed">
+              {activeChapterObj.storyDetails}
+            </p>
+          </div>
+
+          {/* 20 Missions of Active Chapter */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-2 max-h-[225px] overflow-y-auto scrollbar-thin pl-1">
             {chapterMissions.map((m) => {
               const selected = m.id === selectedMissionId;
+              const earnedStars = missionStars[m.id] || 0;
               return (
                 <button
                   key={m.id}
                   onClick={() => onSelectMission(m.id)}
-                  className={`p-2.5 rounded-xl border text-right transition cursor-pointer ${
+                  className={`p-2 rounded-xl border text-right transition cursor-pointer ${
                     selected
                       ? "bg-gradient-to-br from-red-600/35 to-amber-500/25 border-amber-400 text-white"
                       : "bg-white/5 border-white/10 text-slate-300 hover:bg-white/10"
                   }`}
                 >
                   <div className="flex items-center justify-between text-[11px] font-mono-num">
-                    <span className="font-black text-sky-400">#{m.id}</span>
-                    {m.isBossMission && (
+                    <div className="flex items-center gap-1">
+                      <HeroEmblem heroId={m.heroId} className="w-3.5 h-3.5" />
+                      <span className="font-black text-sky-400">#{String(m.id).padStart(3, "0")}</span>
+                    </div>
+                    {m.isBossMission ? (
                       <span className="px-1.5 py-0.5 rounded bg-rose-500/30 text-rose-200 font-bold text-[10px]">
                         زعيم
                       </span>
-                    )}
+                    ) : earnedStars > 0 ? (
+                      <div className="flex items-center gap-0.5">
+                        {Array.from({ length: earnedStars }).map((_, idx) => (
+                          <Star key={idx} className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
+                        ))}
+                      </div>
+                    ) : null}
                   </div>
-                  <div className="text-xs font-bold mt-1 line-clamp-2">{m.title}</div>
+                  <div className="text-[11px] font-bold mt-1 line-clamp-2">{m.title}</div>
                 </button>
               );
             })}
@@ -503,6 +624,10 @@ export const TitleMissionScreen: React.FC<{
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
               {mission.briefing}
             </p>
+            <div className="rounded-xl bg-amber-500/10 border border-amber-400/25 px-2.5 py-2 text-[11px] space-y-0.5">
+              <div className="font-black text-amber-300">ربط الأبطال بالحدث:</div>
+              <div className="text-slate-200 leading-snug">{mission.heroesLink}</div>
+            </div>
 
             {/* Quick Hero Override */}
             <div className="space-y-1.5 pt-2 border-t border-white/10">
@@ -819,11 +944,27 @@ export const GameHud: React.FC<{
             )}
           </div>
 
-          {/* Desktop Center Objective */}
+          {/* Desktop Center Objective (Unified Checkpoints & Countdown + Hero Movement Class) */}
           <div className="hidden md:flex flex-col items-center gap-2 max-w-md mx-auto">
-            <div className="rounded-2xl border border-white/15 bg-slate-950/80 px-4 py-2 text-center shadow-lg">
-              <div className="text-[11px] font-black text-sky-400">
-                مهمة {hud.missionId} / {hud.totalMissions} · {hud.missionTitle}
+            <div className="rounded-2xl border border-white/15 bg-slate-950/80 px-4 py-2 text-center shadow-lg min-w-[290px]">
+              <div className="flex items-center justify-center gap-2 text-[11px] font-black text-sky-400">
+                <span>
+                  {hud.chapterName ? `الفصل ${hud.chapterNumber}: ${hud.chapterName}` : ""}
+                </span>
+                <span className="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-200 font-mono-num">
+                  {formatMissionCode(hud.missionId)}
+                </span>
+                {!hud.isRoaming && (
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 font-mono-num">
+                    <Clock className="w-3 h-3" />
+                    {(() => {
+                      const rem = Math.max(0, (hud.missionTimeLimit || 180) - (hud.missionElapsed || 0));
+                      const m = Math.floor(rem / 60);
+                      const s = rem % 60;
+                      return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+                    })()}
+                  </span>
+                )}
               </div>
               <div className="text-xs sm:text-sm font-bold text-white mt-0.5">
                 {hud.objectiveText}{" "}
@@ -833,6 +974,16 @@ export const GameHud: React.FC<{
                   </span>
                 )}
               </div>
+              {!hud.isRoaming && hud.objectiveTarget > 0 && (
+                <div className="mt-1.5 h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-l from-amber-400 to-sky-400 transition-all duration-200"
+                    style={{
+                      width: `${Math.min(100, Math.round((hud.objectiveCurrent / hud.objectiveTarget) * 100))}%`,
+                    }}
+                  />
+                </div>
+              )}
             </div>
 
             {hud.isRoaming && hud.nextZoneName && (
@@ -932,8 +1083,17 @@ export const GameHud: React.FC<{
         {/* Mobile Compact Objective Strip */}
         <div className="flex md:hidden flex-col items-center gap-1.5">
           <div className="rounded-xl border border-white/15 bg-slate-950/75 px-3 py-1 text-center shadow-md max-w-[92vw]">
-            <div className="text-[10px] font-black text-sky-400 truncate">
-              مهمة {hud.missionId}/{hud.totalMissions}: {hud.missionTitle}
+            <div className="flex items-center justify-center gap-1.5 text-[10px] font-black text-sky-400 truncate">
+              <span className="font-mono-num text-sky-200">{formatMissionCode(hud.missionId)}</span>
+              <span>· {hud.missionTitle}</span>
+              {!hud.isRoaming && (
+                <span className="font-mono-num text-rose-300">
+                  {(() => {
+                    const rem = Math.max(0, (hud.missionTimeLimit || 180) - (hud.missionElapsed || 0));
+                    return `${Math.floor(rem / 60)}:${String(rem % 60).padStart(2, "0")}`;
+                  })()}
+                </span>
+              )}
             </div>
             <div className="text-[11px] font-bold text-white truncate">
               {hud.objectiveText}{" "}
@@ -1643,66 +1803,212 @@ export const ResultModal: React.FC<{
   hud: HudState;
   onRetry: () => void;
   onReturnToTitle: () => void;
-}> = ({ victory, hud, onRetry, onReturnToTitle }) => (
-  <div dir="rtl" className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-    <div className="w-full max-w-md rounded-3xl border border-white/15 bg-slate-950 p-7 text-center space-y-5 shadow-2xl">
+}> = ({ victory, hud, onRetry, onReturnToTitle }) => {
+  const hero = HEROES[hud.heroId];
+  return (
+    <div dir="rtl" className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
       <div
-        className={`mx-auto w-16 h-16 rounded-2xl flex items-center justify-center ${
-          victory ? "bg-amber-500/20 text-amber-400" : "bg-rose-500/20 text-rose-400"
+        className={`w-full max-w-md rounded-3xl border bg-slate-950/95 p-6 sm:p-7 text-center space-y-4 shadow-2xl ${
+          victory ? "border-emerald-400/50 animate-green-restore" : "border-white/15"
         }`}
       >
-        {victory ? <Trophy className="w-9 h-9" /> : <RotateCcw className="w-9 h-9" />}
-      </div>
-
-      <div className="space-y-1">
-        <h2 className="text-2xl font-black text-white">
-          {victory ? "انتصار أسطوري للأفنجرز!" : "سقط البطل في المعركة"}
-        </h2>
-        <p className="text-xs sm:text-sm text-slate-300">
-          {victory
-            ? "لقد حررت نيويورك وأتممت حملة الـ 120 مهمة بالكامل!"
-            : `توقفت عند المهمة #${hud.missionId} — أعد المحاولة لإسقاط الغزاة.`}
-        </p>
-      </div>
-
-      <div className="grid grid-cols-3 gap-2 text-xs">
-        <div className="rounded-xl bg-white/5 p-3">
-          <div className="text-slate-400">النتيجة</div>
-          <div className="text-base font-black text-amber-300 font-mono-num">
-            {hud.score.toLocaleString()}
-          </div>
-        </div>
-        <div className="rounded-xl bg-white/5 p-3">
-          <div className="text-slate-400">أعلى رقم</div>
-          <div className="text-base font-black text-sky-400 font-mono-num">
-            {hud.highScore.toLocaleString()}
-          </div>
-        </div>
-        <div className="rounded-xl bg-white/5 p-3">
-          <div className="text-slate-400">الأعداء</div>
-          <div className="text-base font-black text-emerald-400 font-mono-num">
-            {hud.kills}
-          </div>
-        </div>
-      </div>
-
-      <div className="flex flex-col sm:flex-row gap-2.5">
-        <button
-          onClick={onRetry}
-          className="flex-1 py-3 rounded-xl bg-gradient-to-l from-red-600 to-amber-600 text-white font-black cursor-pointer"
+        <div
+          className={`mx-auto w-16 h-16 rounded-2xl flex items-center justify-center ${
+            victory ? "bg-emerald-500/20 text-emerald-400" : "bg-rose-500/20 text-rose-400"
+          }`}
         >
-          {victory ? "العب من جديد" : "إعادة المهمة"}
-        </button>
-        <button
-          onClick={onReturnToTitle}
-          className="py-3 px-4 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold cursor-pointer"
-        >
-          القائمة
-        </button>
+          {victory ? <Trophy className="w-9 h-9" /> : <RotateCcw className="w-9 h-9" />}
+        </div>
+
+        <div className="space-y-1.5">
+          <h2 className="text-2xl font-black text-white">
+            {victory ? "إغلاق قلب المفاعل — انتصار كامل!" : "سقط البطل في المعركة"}
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-300">
+            {victory
+              ? "اتحد الأبطال الـ 12 لإغلاق النواة والنجاة من الانهيار، وأتممت حملة الـ 120 مهمة بالكامل!"
+              : `توقفت عند المهمة ${formatMissionCode(hud.missionId)} — أعد المحاولة لإسقاط الغزاة.`}
+          </p>
+        </div>
+
+        {victory && (
+          <div className="space-y-2.5">
+            {/* Red Meter Collapse -> Green Restoration */}
+            <div className="rounded-xl border border-rose-500/35 bg-rose-950/40 px-3 py-1.5 text-xs font-black text-rose-300 font-mono-num animate-red-collapse">
+              00:00 — انهيار العداد الأحمر للخطر!
+            </div>
+            <div className="rounded-xl border border-emerald-400/45 bg-emerald-500/15 px-3 py-2 flex items-center justify-center gap-2 text-xs font-black text-emerald-300">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>عودة الإضاءة الخضراء على الخريطة · استعادة الشبكة 100%</span>
+            </div>
+
+            {/* Series Completion Crest for the Hero who cleared 120/120 */}
+            <div
+              className="rounded-2xl border p-3 flex items-center gap-3 text-right"
+              style={{
+                backgroundColor: `${hero.accentHex}18`,
+                borderColor: `${hero.accentHex}66`,
+              }}
+            >
+              <div className="w-11 h-11 rounded-xl bg-black/40 border border-white/15 flex items-center justify-center shrink-0">
+                <HeroEmblem heroId={hud.heroId} className="w-8 h-8" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 text-[11px] font-black text-amber-300">
+                  <Award className="w-3.5 h-3.5" />
+                  <span>شارة إتمام السلسلة (120/120)</span>
+                </div>
+                <div className="text-sm font-black text-white truncate">
+                  {hero.name} · {LOCOMOTION_BADGES[hero.locomotion]}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="grid grid-cols-3 gap-2 text-xs">
+          <div className="rounded-xl bg-white/5 p-3">
+            <div className="text-slate-400">النتيجة</div>
+            <div className="text-base font-black text-amber-300 font-mono-num">
+              {hud.score.toLocaleString()}
+            </div>
+          </div>
+          <div className="rounded-xl bg-white/5 p-3">
+            <div className="text-slate-400">أعلى رقم</div>
+            <div className="text-base font-black text-sky-400 font-mono-num">
+              {hud.highScore.toLocaleString()}
+            </div>
+          </div>
+          <div className="rounded-xl bg-white/5 p-3">
+            <div className="text-slate-400">الأعداء</div>
+            <div className="text-base font-black text-emerald-400 font-mono-num">
+              {hud.kills}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <button
+            onClick={onRetry}
+            className="flex-1 py-3 rounded-xl bg-gradient-to-l from-red-600 to-amber-600 text-white font-black cursor-pointer"
+          >
+            {victory ? "العب من جديد" : "إعادة المهمة"}
+          </button>
+          <button
+            onClick={onReturnToTitle}
+            className="py-3 px-4 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold cursor-pointer"
+          >
+            القائمة
+          </button>
+        </div>
       </div>
     </div>
-  </div>
-);
+  );
+};
+
+/* ==================== 7B. INTRA-CHAPTER FAST WIPE OVERLAY (0.42s) ==================== */
+export const MissionWipeOverlay: React.FC<{
+  missionId: number;
+  stars: number;
+}> = ({ missionId, stars }) => {
+  const m = MISSIONS[missionId - 1] || MISSIONS[0];
+  return (
+    <div
+      dir="rtl"
+      className="fixed inset-0 z-50 pointer-events-none flex items-center justify-center overflow-hidden"
+    >
+      <div className="w-full h-full bg-gradient-to-l from-slate-950 via-sky-950/95 to-slate-950 flex flex-col items-center justify-center gap-2 animate-mission-wipe">
+        <div className="text-xs font-black text-sky-300">
+          الفصل {m.chapter}: {m.chapterName}
+        </div>
+        <div className="text-3xl sm:text-5xl font-black text-white font-mono-num tracking-wider">
+          {formatMissionCode(missionId)}
+        </div>
+        <div className="flex items-center gap-1.5">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <Star
+              key={i}
+              className={`w-5 h-5 ${
+                i < stars ? "fill-amber-400 text-amber-400" : "text-slate-600"
+              }`}
+            />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* ==================== 7C. CHAPTER FINALE CUTSCENE LOOP (3-5s EVERY 20 MISSIONS) ==================== */
+export const ChapterCutsceneOverlay: React.FC<{
+  completedChapter: number;
+  onFinish: () => void;
+}> = ({ completedChapter, onFinish }) => {
+  const ch = CHAPTERS[Math.max(0, Math.min(CHAPTERS.length - 1, completedChapter - 1))];
+  const restorationPct = Math.min(100, Math.round((completedChapter / 6) * 100));
+
+  useEffect(() => {
+    const t = window.setTimeout(onFinish, 4000);
+    return () => window.clearTimeout(t);
+  }, [onFinish]);
+
+  return (
+    <div
+      dir="rtl"
+      className="fixed inset-0 z-50 pointer-events-auto flex flex-col justify-between p-4 sm:p-8 bg-gradient-to-t from-slate-950/90 via-transparent to-slate-950/80"
+    >
+      {/* Top Banner */}
+      <div className="max-w-2xl mx-auto w-full rounded-2xl border border-emerald-400/35 bg-slate-950/85 backdrop-blur-md p-4 text-center space-y-2 shadow-2xl">
+        <div className="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-black">
+          <Sparkles className="w-3.5 h-3.5" />
+          <span>مشهد إتمام الفصل {ch.chapter}: {ch.chapterName}</span>
+        </div>
+        <h2 className="text-xl sm:text-2xl font-black text-white">{ch.storyArc}</h2>
+        <div className="space-y-1">
+          <div className="flex justify-between text-xs font-black">
+            <span className="text-sky-300">نسبة استعادة الشبكة</span>
+            <span className="text-emerald-300 font-mono-num">{restorationPct}%</span>
+          </div>
+          <div className="h-3 rounded-full bg-slate-800 overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-l from-emerald-400 via-teal-400 to-sky-400 transition-all duration-1000"
+              style={{ width: `${restorationPct}%` }}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom 12 Heroes Backdrop Strip + Skip */}
+      <div className="max-w-3xl mx-auto w-full rounded-2xl border border-white/15 bg-slate-950/85 backdrop-blur-md p-3.5 space-y-3">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-black text-amber-300">
+            لقطة تحالف الأبطال الـ 12 في الميدان ({ch.heroesRole})
+          </span>
+          <button
+            onClick={onFinish}
+            className="px-3 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-white text-xs font-black cursor-pointer"
+          >
+            متابعة ←
+          </button>
+        </div>
+        <div className="grid grid-cols-6 sm:grid-cols-12 gap-1.5">
+          {HERO_LIST.map((h) => (
+            <div
+              key={h.id}
+              className="flex flex-col items-center gap-0.5 p-1 rounded-lg bg-white/5 border border-white/10"
+              title={h.name}
+            >
+              <HeroEmblem heroId={h.id} className="w-5 h-5" />
+              <span className="text-[8px] font-bold text-slate-300 truncate max-w-full">
+                {h.name}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};
 
 /* ==================== 8. ROTATE TO LANDSCAPE HINT ==================== */
 export const RotateDeviceHint: React.FC = () => {

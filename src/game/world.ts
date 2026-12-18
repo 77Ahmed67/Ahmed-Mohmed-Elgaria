@@ -1,7 +1,19 @@
 import * as THREE from "three";
 import { buildVehicleMesh } from "./models";
 import {
+  getBrickFacadeTexture,
+  getBrickNormalMap,
+  getCrosswalkTexture,
+  getFacadeNormalMap,
+  getFacadeRoughnessMap,
+  getGrassNormalMap,
+  getGrassTexture,
+  getHelipadTexture,
+  getRoadNormalMap,
+  getRoadRoughnessMap,
   getRoadTexture,
+  getSidewalkNormalMap,
+  getSidewalkTexture,
   getStoneNormal,
   getWoodNormal,
   makeBillboardTexture,
@@ -16,9 +28,20 @@ export interface BuildingCollider {
   maxX: number;
   minZ: number;
   maxZ: number;
+  minY?: number;
   height: number;
   cx: number;
   cz: number;
+}
+
+export interface BuildingInterior {
+  name: string;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  floorY: number;
+  ceilingY: number;
 }
 
 export interface WalkableDeck {
@@ -39,6 +62,7 @@ export interface WorldEnvironment {
   worldGroup: THREE.Group;
   pillars: PillarCollider[];
   buildings: BuildingCollider[];
+  interiors: BuildingInterior[];
   walkableDecks: WalkableDeck[];
   ambientParticles: THREE.Points;
   particleRiseSpeed: number;
@@ -54,6 +78,7 @@ export interface WorldEnvironment {
   rimColor: number;
   rimIntensity: number;
   isOnLand: (x: number, z: number) => boolean;
+  groundHeightAt: (x: number, z: number) => number;
 }
 
 interface MovingVehicle {
@@ -78,6 +103,7 @@ interface MovingVessel {
 interface OrbitingRotor {
   group: THREE.Group;
   rotor: THREE.Mesh;
+  tailRotor?: THREE.Mesh;
   cx: number;
   cz: number;
   radius: number;
@@ -90,7 +116,10 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
   const worldGroup = new THREE.Group();
   const pillars: PillarCollider[] = [];
   const buildings: BuildingCollider[] = [];
+  const interiors: BuildingInterior[] = [];
   const walkableDecks: WalkableDeck[] = [];
+  const parkBlocks = new Set<string>();
+  const padBlocks = new Set<string>();
   const policeLights: { red: THREE.Mesh; blue: THREE.Mesh }[] = [];
   const vehicles: MovingVehicle[] = [];
   const vessels: MovingVessel[] = [];
@@ -216,27 +245,29 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
       varying vec3 vWorldPos;
       void main() {
         vec3 dir = normalize(vWorldPos);
-        float h = clamp(dir.y * 1.35 + 0.08, 0.0, 1.0);
-        vec3 col = mix(uHorizColor, uTopColor, pow(h, 0.65));
+        float h = clamp(dir.y * 1.4 + 0.06, 0.0, 1.0);
+        vec3 col = mix(uHorizColor, uTopColor, pow(h, 0.62));
+        float horizonGlow = pow(1.0 - clamp(abs(dir.y), 0.0, 1.0), 5.0);
+        col = mix(col, uHorizColor * 1.18, horizonGlow * 0.35);
         float sunAmt = max(dot(dir, uSunDir), 0.0);
-        col += uSunColor * (pow(sunAmt, 18.0) * 0.24 + pow(sunAmt, 200.0) * 0.72);
+        col += uSunColor * (pow(sunAmt, 14.0) * 0.28 + pow(sunAmt, 220.0) * 0.85);
         gl_FragColor = vec4(col, 1.0);
       }
     `,
   });
-  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(1480, 32, 20), skyDomeMat);
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(1480, 36, 24), skyDomeMat);
   worldGroup.add(skyDome);
 
   // Volumetric Sky Clouds (InstancedMesh drifting smoothly in the upper sky)
-  const cloudCount = 84;
+  const cloudCount = 96;
   const cloudMesh = new THREE.InstancedMesh(
-    new THREE.SphereGeometry(1, 10, 8),
+    new THREE.IcosahedronGeometry(1, 2),
     new THREE.MeshStandardMaterial({
-      color: theme === "sokovia" ? 0xfdba74 : 0xe2e8f0,
+      color: theme === "sokovia" ? 0xfdba74 : 0xf1f5f9,
       roughness: 0.96,
       metalness: 0.0,
       transparent: true,
-      opacity: 0.56,
+      opacity: 0.52,
     }),
     cloudCount
   );
@@ -246,9 +277,9 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
     const cx = ((i * 197) % 1500) - 750;
     const cz = ((i * 313) % 1500) - 750;
     const cy = 92 + (i % 7) * 14;
-    const sx = 22 + (i % 5) * 9;
-    const sy = 4.2 + (i % 3) * 1.8;
-    const sz = 14 + (i % 4) * 6;
+    const sx = 24 + (i % 5) * 9;
+    const sy = 4.0 + (i % 3) * 1.8;
+    const sz = 15 + (i % 4) * 6;
     cloudBase.push({ x: cx, y: cy, z: cz, sx, sy, sz, spd: 2.2 + (i % 4) * 0.7 });
     cloudDummy.position.set(cx, cy, cz);
     cloudDummy.scale.set(sx, sy, sz);
@@ -259,36 +290,43 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
   cloudMesh.computeBoundingSphere();
   worldGroup.add(cloudMesh);
 
-  // ---- 360° Vast Animated Ocean Surrounding the Entire City ----
-  const oceanGeo = new THREE.PlaneGeometry(3400, 3400, 84, 84);
+  // ---- 360° Vast Animated Ocean with Fresnel Sky Reflections & Wave Crests ----
+  const oceanGeo = new THREE.PlaneGeometry(3400, 3400, 96, 96);
   const oceanMat = new THREE.MeshPhysicalMaterial({
-    color: theme === "asgard" ? 0x1e3a8a : theme === "sokovia" ? 0x0f3047 : 0x0369a1,
-    roughness: 0.2,
-    metalness: 0.16,
-    clearcoat: 0.6,
-    clearcoatRoughness: 0.14,
+    color: theme === "asgard" ? 0x1e3a8a : theme === "sokovia" ? 0x0f3047 : 0x075985,
+    roughness: 0.16,
+    metalness: 0.22,
+    clearcoat: 0.85,
+    clearcoatRoughness: 0.1,
+    envMapIntensity: 1.5,
     normalMap: getStoneNormal(8),
+    normalScale: new THREE.Vector2(0.45, 0.45),
   });
   oceanMat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = oceanUniforms.uTime;
     shader.vertexShader =
-      `uniform float uTime;\nvarying float vWaveHeight;\n` + shader.vertexShader;
+      `uniform float uTime;\nvarying float vWaveHeight;\nvarying vec3 vWorldPosOcean;\n` +
+      shader.vertexShader;
     shader.vertexShader = shader.vertexShader.replace(
       "#include <begin_vertex>",
       `#include <begin_vertex>
-       float wave = sin(position.x * 0.032 + uTime * 1.45) * 0.26
-                  + cos(position.y * 0.041 + uTime * 1.15) * 0.24
-                  + sin((position.x + position.y) * 0.018 - uTime * 0.9) * 0.14;
+       float wave = sin(position.x * 0.035 + uTime * 1.55) * 0.28
+                  + cos(position.y * 0.044 + uTime * 1.2) * 0.25
+                  + sin((position.x - position.y) * 0.021 - uTime * 0.95) * 0.16;
        vWaveHeight = wave;
-       transformed.z += wave;`
+       transformed.z += wave;
+       vWorldPosOcean = (modelMatrix * vec4(transformed, 1.0)).xyz;`
     );
     shader.fragmentShader =
-      `varying float vWaveHeight;\n` +
+      `varying float vWaveHeight;\nvarying vec3 vWorldPosOcean;\n` +
       shader.fragmentShader.replace(
         "#include <color_fragment>",
         `#include <color_fragment>
-         float crest = smoothstep(0.24, 0.55, vWaveHeight);
-         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.68, 0.88, 0.98), crest * 0.24);`
+         vec3 viewVec = normalize(cameraPosition - vWorldPosOcean);
+         float fresnel = pow(1.0 - max(viewVec.y, 0.0), 3.2);
+         float crest = smoothstep(0.24, 0.56, vWaveHeight);
+         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.48, 0.78, 0.95), fresnel * 0.45);
+         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.95, 1.0), crest * 0.26);`
       );
   };
   const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
@@ -386,6 +424,7 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
       maxX: cx + w / 2,
       minZ: cz - d / 2,
       maxZ: cz + d / 2,
+      minY: 0,
       height: h,
       cx,
       cz,
@@ -399,14 +438,240 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
     });
   };
 
+  // Shared materials for hollow walk-in building interiors
+  const interiorWallMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.72, metalness: 0.08 });
+  const interiorFloorMarbleMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.34, metalness: 0.16 });
+  const interiorFloorWoodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.68, normalMap: getWoodNormal() });
+  const interiorFloorSanctumMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.62 });
+  const interiorCeilingMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 });
+  const interiorGlassMat = new THREE.MeshPhysicalMaterial({
+    color: 0x7dd3fc,
+    roughness: 0.12,
+    metalness: 0.1,
+    transparent: true,
+    opacity: 0.38,
+    side: THREE.DoubleSide,
+  });
+  const warmCeilingLightMat = new THREE.MeshBasicMaterial({ color: 0xfef3c7 });
+  const cyanNeonMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+  const goldAccentMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.35, metalness: 0.78 });
+  const darkWoodDeskMat = new THREE.MeshStandardMaterial({ color: 0x5c2d16, roughness: 0.62 });
+  const sofaRedMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.78 });
+  const sofaSlateMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.75 });
+  const elevatorDoorMat = makeMetalMaterial(0x94a3b8, 0.88, 0.22);
+
+  const registerEnterableBuilding = (
+    cx: number,
+    cz: number,
+    w: number,
+    d: number,
+    h: number,
+    upperMat: THREE.Material,
+    frontSide: 1 | -1,
+    style: "cafe" | "stark" | "bank" | "sanctum",
+    name: string,
+    skipUpperBox = false
+  ) => {
+    const lobbyH = 5.6;
+    const wallT = 0.72;
+    const doorW = Math.min(5.2, Math.max(4.0, w * 0.28));
+    const doorH = 4.0;
+
+    if (!skipUpperBox && h > lobbyH) {
+      const upperH = h - lobbyH;
+      const upperMesh = new THREE.Mesh(new THREE.BoxGeometry(w, upperH, d), upperMat);
+      upperMesh.position.set(cx, lobbyH + upperH / 2, cz);
+      if (Math.abs(cx) <= 130 && Math.abs(cz) <= 130) {
+        upperMesh.castShadow = true;
+      }
+      upperMesh.receiveShadow = true;
+      worldGroup.add(upperMesh);
+      buildings.push({
+        minX: cx - w / 2,
+        maxX: cx + w / 2,
+        minZ: cz - d / 2,
+        maxZ: cz + d / 2,
+        minY: lobbyH,
+        height: h,
+        cx,
+        cz,
+      });
+      walkableDecks.push({
+        minX: cx - w / 2,
+        maxX: cx + w / 2,
+        minZ: cz - d / 2,
+        maxZ: cz + d / 2,
+        y: h,
+      });
+    }
+
+    const addLobbyWall = (wx: number, wy: number, wz: number, ww: number, wh: number, wd: number, mat: THREE.Material, minY = 0, maxY = lobbyH) => {
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(ww, wh, wd), mat);
+      wall.position.set(wx, wy, wz);
+      wall.receiveShadow = true;
+      worldGroup.add(wall);
+      buildings.push({
+        minX: wx - ww / 2,
+        maxX: wx + ww / 2,
+        minZ: wz - wd / 2,
+        maxZ: wz + wd / 2,
+        minY,
+        height: maxY,
+        cx: wx,
+        cz: wz,
+      });
+    };
+
+    const extWallMat = style === "sanctum" || style === "cafe" ? upperMat : interiorWallMat;
+    // Left & Right side perimeter walls
+    addLobbyWall(cx - w / 2 + wallT / 2, lobbyH / 2, cz, wallT, lobbyH, d, extWallMat);
+    addLobbyWall(cx + w / 2 - wallT / 2, lobbyH / 2, cz, wallT, lobbyH, d, extWallMat);
+    // Back perimeter wall
+    const backZ = cz - frontSide * (d / 2 - wallT / 2);
+    addLobbyWall(cx, lobbyH / 2, backZ, w, lobbyH, wallT, extWallMat);
+
+    // Front wall flanking wide open doorway
+    const frontZ = cz + frontSide * (d / 2 - wallT / 2);
+    const sideW = (w - doorW) / 2;
+    addLobbyWall(cx - (doorW + sideW) / 2, lobbyH / 2, frontZ, sideW, lobbyH, wallT, extWallMat);
+    addLobbyWall(cx + (doorW + sideW) / 2, lobbyH / 2, frontZ, sideW, lobbyH, wallT, extWallMat);
+    // Transom header above open door (walkable underneath!)
+    addLobbyWall(cx, doorH + (lobbyH - doorH) / 2, frontZ, doorW, lobbyH - doorH, wallT, extWallMat, doorH, lobbyH);
+
+    // Glowing welcome threshold strip on floor + Open Glass Double Doors
+    const doorStep = new THREE.Mesh(
+      new THREE.BoxGeometry(doorW - 0.1, 0.06, 1.3),
+      style === "stark" ? cyanNeonMat : goldAccentMat
+    );
+    doorStep.position.set(cx, 0.31, frontZ);
+    worldGroup.add(doorStep);
+
+    for (const side of [-1, 1]) {
+      const leaf = new THREE.Mesh(new THREE.BoxGeometry(doorW * 0.44, doorH - 0.2, 0.09), interiorGlassMat);
+      leaf.position.set(cx + side * (doorW * 0.5 - 0.12), doorH / 2 + 0.15, frontZ + frontSide * 0.65);
+      leaf.rotation.y = side * frontSide * 0.95;
+      worldGroup.add(leaf);
+    }
+
+    // Interior Floor + Ceiling + Recessed Ceiling Light Strips
+    const floorMat =
+      style === "cafe"
+        ? interiorFloorWoodMat
+        : style === "sanctum"
+        ? interiorFloorSanctumMat
+        : interiorFloorMarbleMat;
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(w - wallT * 1.4, d - wallT * 1.4), floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(cx, 0.305, cz);
+    floor.receiveShadow = true;
+
+    const ceiling = new THREE.Mesh(new THREE.BoxGeometry(w - wallT * 1.2, 0.3, d - wallT * 1.2), interiorCeilingMat);
+    ceiling.position.set(cx, lobbyH - 0.15, cz);
+    worldGroup.add(floor, ceiling);
+
+    for (const lx of [-w * 0.22, w * 0.22]) {
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.08, d * 0.55), warmCeilingLightMat);
+      strip.position.set(cx + lx, lobbyH - 0.33, cz);
+      worldGroup.add(strip);
+    }
+
+    // Back-wall Elevator Doors / Relic Display
+    const elevZ = backZ + frontSide * (wallT / 2 + 0.08);
+    for (const ex of [-1.45, 1.45]) {
+      const elevDoor = new THREE.Mesh(new THREE.BoxGeometry(2.2, 3.4, 0.14), elevatorDoorMat);
+      elevDoor.position.set(cx + ex, 2.0, elevZ);
+      const elevInd = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.22, 0.18), style === "stark" ? cyanNeonMat : goldAccentMat);
+      elevInd.position.set(cx + ex, 3.95, elevZ);
+      worldGroup.add(elevDoor, elevInd);
+    }
+
+    // Interior Furnishings by Building Style
+    if (style === "stark") {
+      // Avengers / Tech Atrium: Glowing Arc Reactor Hologram Pedestal + Sleek Lounge Sofas
+      const ped = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.45, 1.15, 12), elevatorDoorMat);
+      ped.position.set(cx, 0.88, cz);
+      const core = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.16, 8, 20), cyanNeonMat);
+      core.rotation.x = Math.PI / 2;
+      core.position.set(cx, 1.75, cz);
+      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), cyanNeonMat);
+      orb.position.set(cx, 1.75, cz);
+      worldGroup.add(ped, core, orb);
+      pillars.push({ x: cx, z: cz, r: 1.4 });
+      for (const sx of [-w * 0.28, w * 0.28]) {
+        const sofa = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.85, 4.4), sofaSlateMat);
+        sofa.position.set(cx + sx, 0.72, cz);
+        worldGroup.add(sofa);
+      }
+    } else if (style === "sanctum") {
+      // Sanctum Sanctorum: Crimson Carpet + Mystic Relic Table + Bookshelves
+      const rug = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.05, d * 0.68), sofaRedMat);
+      rug.position.set(cx, 0.33, cz);
+      const altar = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.2, 1.25, 8), goldAccentMat);
+      altar.position.set(cx, 0.92, cz);
+      const relic = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), new THREE.MeshBasicMaterial({ color: 0x22c55e }));
+      relic.position.set(cx, 2.0, cz);
+      worldGroup.add(rug, altar, relic);
+      pillars.push({ x: cx, z: cz, r: 1.2 });
+      for (const bxSide of [-1, 1]) {
+        const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.8, 3.8, d * 0.52), darkWoodDeskMat);
+        shelf.position.set(cx + bxSide * (w / 2 - wallT - 0.55), 2.2, cz);
+        worldGroup.add(shelf);
+      }
+    } else if (style === "cafe") {
+      // Cozy Café / Restaurant Interior: Service Counter + Wooden Dining Tables
+      const counterZ = cz - frontSide * (d * 0.22);
+      const counter = new THREE.Mesh(new THREE.BoxGeometry(w * 0.45, 1.15, 1.3), darkWoodDeskMat);
+      counter.position.set(cx, 0.88, counterZ);
+      const screen = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.7, 0.12), warmCeilingLightMat);
+      screen.position.set(cx, 1.85, counterZ);
+      worldGroup.add(counter, screen);
+      pillars.push({ x: cx, z: counterZ, r: 1.2 });
+      for (const tx of [-w * 0.26, w * 0.26]) {
+        const tbl = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.92, 10), interiorWallMat);
+        tbl.position.set(cx + tx, 0.76, cz + frontSide * 1.4);
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.65, 1.0), sofaRedMat);
+        seat.position.set(cx + tx, 0.62, cz + frontSide * 2.8);
+        worldGroup.add(tbl, seat);
+      }
+    } else {
+      // Bank / Midtown Tower Lobby: Concierge Desk + Lounge Seating
+      const deskZ = cz - frontSide * (d * 0.16);
+      const desk = new THREE.Mesh(new THREE.BoxGeometry(w * 0.36, 1.15, 1.4), darkWoodDeskMat);
+      desk.position.set(cx, 0.88, deskZ);
+      const monitor = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.55, 0.12), cyanNeonMat);
+      monitor.position.set(cx, 1.75, deskZ);
+      worldGroup.add(desk, monitor);
+      pillars.push({ x: cx, z: deskZ, r: 1.1 });
+      for (const sx of [-w * 0.28, w * 0.28]) {
+        const sofa = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.78, 3.8), sofaSlateMat);
+        sofa.position.set(cx + sx, 0.68, cz + frontSide * 1.5);
+        worldGroup.add(sofa);
+      }
+    }
+
+    interiors.push({
+      name,
+      minX: cx - w / 2 + wallT,
+      maxX: cx + w / 2 - wallT,
+      minZ: cz - d / 2 + wallT,
+      maxZ: cz + d / 2 - wallT,
+      floorY: 0.305,
+      ceilingY: lobbyH - 0.35,
+    });
+  };
+
   if (theme === "newyork" || theme === "sokovia" || theme === "wakanda" || theme === "sanctum") {
     // Mega Street Grid inside the island: 19 NS avenues (-440..352) x 20 EW streets (-440..396)
     const roadTex = getRoadTexture();
     roadTex.repeat.set(1, 48);
     const roadMat = new THREE.MeshStandardMaterial({
       map: roadTex,
-      roughness: 0.78,
-      metalness: 0.08,
+      normalMap: getRoadNormalMap(),
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughnessMap: getRoadRoughnessMap(),
+      roughness: 1.0,
+      metalness: 0.14,
+      envMapIntensity: 1.2,
     });
 
     const nsAvenues = [
@@ -435,6 +700,35 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
       worldGroup.add(ewRoad);
     }
 
+    // Clean dark asphalt intersection squares to eliminate crossing yellow centerlines & curb seams
+    const intersectionDummy = new THREE.Object3D();
+    const intersectionCount = nsAvenues.length * ewAvenues.length;
+    const intersectionInst = new THREE.InstancedMesh(
+      new THREE.PlaneGeometry(11.9, 11.9),
+      new THREE.MeshStandardMaterial({
+        color: 0x1a1e26,
+        normalMap: getRoadNormalMap(),
+        normalScale: new THREE.Vector2(0.42, 0.42),
+        roughness: 0.86,
+        metalness: 0.14,
+      }),
+      intersectionCount
+    );
+    intersectionInst.receiveShadow = true;
+    let intIdx = 0;
+    for (const ax of nsAvenues) {
+      for (const az of ewAvenues) {
+        intersectionDummy.position.set(ax, 0.051, az);
+        intersectionDummy.rotation.set(-Math.PI / 2, 0, 0);
+        intersectionDummy.scale.set(1, 1, 1);
+        intersectionDummy.updateMatrix();
+        intersectionInst.setMatrixAt(intIdx++, intersectionDummy.matrix);
+      }
+    }
+    intersectionInst.instanceMatrix.needsUpdate = true;
+    intersectionInst.computeBoundingSphere();
+    worldGroup.add(intersectionInst);
+
     // Instanced Detail Accumulators
     const padCoords: { x: number; z: number }[] = [];
     const parkCoords: { x: number; z: number }[] = [];
@@ -444,10 +738,13 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
     const lampCoords: { x: number; z: number; rot: number }[] = [];
     const signalCoords: { x: number; z: number; green: boolean }[] = [];
     const crosswalkCoords: { x: number; z: number; rot: number }[] = [];
+    const hydrantCoords: { x: number; z: number }[] = [];
+    const binCoords: { x: number; z: number }[] = [];
     const waterTankCoords: { x: number; y: number; z: number }[] = [];
     const acUnitCoords: { x: number; y: number; z: number }[] = [];
     const helipadCoords: { x: number; y: number; z: number }[] = [];
     const spireCoords: { x: number; y: number; z: number }[] = [];
+    const crownCoords: { x: number; y: number; z: number; w: number; d: number }[] = [];
 
     // Commercial Streetfront Accumulators (Shops, Awnings, Outdoor Restaurant Patios)
     const shopWindowCoords: { x: number; z: number; w: number; d: number }[] = [];
@@ -466,36 +763,59 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
     const winTexA = makeWindowTexture(accentHex, theme);
     const winTexB = makeWindowTexture("#facc15", theme);
     const winTexC = makeWindowTexture("#f43f5e", theme);
+    const facadeRough = getFacadeRoughnessMap();
+    const facadeNorm = getFacadeNormalMap();
     const bMatA = new THREE.MeshPhysicalMaterial({
       map: winTexA,
+      normalMap: facadeNorm,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughnessMap: facadeRough,
+      roughness: 0.92,
       emissiveMap: winTexA,
       emissive: 0xffffff,
-      emissiveIntensity: 0.18,
-      roughness: 0.32,
-      metalness: 0.42,
-      clearcoat: 0.42,
-      clearcoatRoughness: 0.22,
+      emissiveIntensity: 0.22,
+      metalness: 0.45,
+      clearcoat: 0.65,
+      clearcoatRoughness: 0.14,
+      envMapIntensity: 1.4,
     });
     const bMatB = new THREE.MeshPhysicalMaterial({
       map: winTexB,
+      normalMap: facadeNorm,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughnessMap: facadeRough,
+      roughness: 0.92,
       emissiveMap: winTexB,
       emissive: 0xffffff,
-      emissiveIntensity: 0.16,
-      roughness: 0.34,
-      metalness: 0.4,
-      clearcoat: 0.4,
-      clearcoatRoughness: 0.24,
+      emissiveIntensity: 0.2,
+      metalness: 0.42,
+      clearcoat: 0.6,
+      clearcoatRoughness: 0.16,
+      envMapIntensity: 1.35,
     });
-    const bMatC = new THREE.MeshPhysicalMaterial({
-      map: winTexC,
-      emissiveMap: winTexC,
-      emissive: 0xffffff,
-      emissiveIntensity: 0.15,
-      roughness: 0.36,
-      metalness: 0.38,
-      clearcoat: 0.38,
-      clearcoatRoughness: 0.25,
-    });
+    const useBrickFacade = theme === "newyork" || theme === "sanctum";
+    const bMatC = useBrickFacade
+      ? new THREE.MeshStandardMaterial({
+          map: getBrickFacadeTexture(),
+          normalMap: getBrickNormalMap(),
+          normalScale: new THREE.Vector2(0.7, 0.7),
+          roughness: 0.78,
+          metalness: 0.08,
+        })
+      : new THREE.MeshPhysicalMaterial({
+          map: winTexC,
+          normalMap: facadeNorm,
+          normalScale: new THREE.Vector2(0.55, 0.55),
+          roughnessMap: facadeRough,
+          roughness: 0.92,
+          emissiveMap: winTexC,
+          emissive: 0xffffff,
+          emissiveIntensity: 0.18,
+          metalness: 0.4,
+          clearcoat: 0.58,
+          clearcoatRoughness: 0.18,
+          envMapIntensity: 1.3,
+        });
 
     // Cached Shop & Restaurant Sign Materials
     const shopSignDefs = [
@@ -524,13 +844,19 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
       22, 66, 110, 154, 198, 242, 286, 330, 374,
     ];
 
-    // Crosswalks & Traffic Signals at major avenues
+    // Crosswalks, Traffic Signals, Fire Hydrants & Mailboxes at major avenues
     for (const ax of [-308, -220, -132, -44, 44, 132, 220, 308]) {
       for (const az of [-308, -220, -132, -44, 44, 132, 220, 308]) {
         signalCoords.push({ x: ax + 8.2, z: az + 8.2, green: (Math.abs(ax + az) / 44) % 2 === 0 });
-        if (Math.abs(ax) <= 176 && Math.abs(az) <= 176) {
-          crosswalkCoords.push({ x: ax, z: az + 9.2, rot: 0 });
-          crosswalkCoords.push({ x: ax + 9.2, z: az, rot: Math.PI / 2 });
+        if (Math.abs(ax) <= 220 && Math.abs(az) <= 220) {
+          crosswalkCoords.push({ x: ax, z: az + 7.6, rot: 0 });
+          crosswalkCoords.push({ x: ax, z: az - 7.6, rot: 0 });
+          crosswalkCoords.push({ x: ax + 7.6, z: az, rot: Math.PI / 2 });
+          crosswalkCoords.push({ x: ax - 7.6, z: az, rot: Math.PI / 2 });
+          if (Math.abs(ax) <= 176 && Math.abs(az) <= 176) {
+            hydrantCoords.push({ x: ax - 8.4, z: az + 8.8 });
+            binCoords.push({ x: ax + 8.5, z: az - 8.8 });
+          }
         }
       }
     }
@@ -607,10 +933,12 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
         if (bx === -198 && bz === 198) continue; // Sanctum Mansion
 
         padCoords.push({ x: bx, z: bz });
+        padBlocks.add(`${bx},${bz}`);
 
         // Multi-District Parks & Gardens
         if (isDistrictParkBlock(bx, bz)) {
           parkCoords.push({ x: bx, z: bz });
+          parkBlocks.add(`${bx},${bz}`);
           const seedP = Math.abs(bx * 13 + bz * 29);
           for (let t = 0; t < 5; t++) {
             const tx = bx + ((t % 3) - 1) * 9.2 + ((t * 5) % 3) - 1;
@@ -635,7 +963,7 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
               colorIdx: (seedP + fl) % 4,
             });
           }
-          if (seedP % 4 === 0 && !(bx === -132 && bz === -132)) {
+          if (seedP % 4 === 0 && !(bx === -110 && bz === -110) && !(bx === -154 && bz === -154)) {
             addParkFountain(bx, bz);
           }
           continue;
@@ -650,21 +978,41 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
             : 20 + (seed % 46) + (Math.abs(bx) < 120 && Math.abs(bz) < 120 ? 14 : 0);
 
         const mat = seed % 5 === 0 ? bMatC : seed % 2 === 0 ? bMatA : bMatB;
-        const bMesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-        if (Math.abs(bx) <= 130 && Math.abs(bz) <= 130) {
-          bMesh.castShadow = true;
-        }
-        bMesh.receiveShadow = true;
+        const frontSide: 1 | -1 = bz < 0 ? 1 : -1;
+        const isWalkIn =
+          theme !== "sanctum" &&
+          Math.abs(bx) <= 220 &&
+          Math.abs(bz) <= 220 &&
+          (seed % 4 === 0 || (Math.abs(bx) <= 110 && Math.abs(bz) <= 110 && seed % 2 === 0));
 
-        if (theme === "sanctum" && seed % 5 === 0) {
-          bMesh.rotation.z = (seed % 2 === 0 ? 1 : -1) * 0.14;
+        if (isWalkIn) {
+          const style: "cafe" | "stark" | "bank" =
+            seed % 3 === 0 ? "cafe" : seed % 3 === 1 ? "stark" : "bank";
+          const label =
+            style === "cafe"
+              ? "مقهى ومطعم نيويورك"
+              : style === "stark"
+              ? "مركز ستارك للتقنية"
+              : "بهو برج ميدتاون";
+          registerEnterableBuilding(bx, bz, w, d, h, mat, frontSide, style, label);
+        } else {
+          const bMesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+          if (Math.abs(bx) <= 130 && Math.abs(bz) <= 130) {
+            bMesh.castShadow = true;
+          }
+          bMesh.receiveShadow = true;
+
+          if (theme === "sanctum" && seed % 5 === 0) {
+            bMesh.rotation.z = (seed % 2 === 0 ? 1 : -1) * 0.14;
+          }
+          registerBuilding(bMesh, bx, bz, w, d, h);
         }
-        registerBuilding(bMesh, bx, bz, w, d, h);
 
         // Street-level Shops, Restaurants, Awnings & Outdoor Café Patios!
         if (seed % 2 === 0 || (Math.abs(bx) <= 240 && Math.abs(bz) <= 240)) {
-          shopWindowCoords.push({ x: bx, z: bz, w: w + 0.35, d: d + 0.35 });
-          const frontSide = bz < 0 ? 1 : -1;
+          if (!isWalkIn) {
+            shopWindowCoords.push({ x: bx, z: bz, w: w + 0.35, d: d + 0.35 });
+          }
           const frontZ = bz + frontSide * (d / 2 + 1.15);
           const signZ = bz + frontSide * (d / 2 + 0.25);
 
@@ -676,15 +1024,16 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
             colorIdx: seed % 4,
           });
 
-          // Outdoor restaurant patio tables + umbrellas along sidewalks
+          // Outdoor restaurant patio tables + umbrellas along sidewalks (kept clear of center doorway on walk-ins!)
           if (seed % 3 === 0) {
+            const patioSpread = isWalkIn ? w * 0.34 : 3.6;
             patioTableCoords.push({
-              x: bx - 3.6,
+              x: bx - patioSpread,
               z: frontZ + frontSide * 2.1,
               colorIdx: seed % 4,
             });
             patioTableCoords.push({
-              x: bx + 3.6,
+              x: bx + patioSpread,
               z: frontZ + frontSide * 2.1,
               colorIdx: (seed + 1) % 4,
             });
@@ -701,17 +1050,18 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
           }
         }
 
-        // Rooftop Architectural Details
+        // Rooftop Architectural Details + Stepped Cornice Collar (flush beneath roof y=h so rooftops stay walkable!)
+        crownCoords.push({ x: bx, y: h, z: bz, w: w + 0.65, d: d + 0.65 });
         if (h > 44) {
           spireCoords.push({ x: bx, y: h, z: bz });
           if (seed % 4 === 0) {
-            helipadCoords.push({ x: bx, y: h + 0.08, z: bz });
+            helipadCoords.push({ x: bx, y: h + 0.04, z: bz });
           }
         } else if (seed % 2 === 0) {
-          waterTankCoords.push({ x: bx - w * 0.22, y: h, z: bz + d * 0.2 });
+          waterTankCoords.push({ x: bx - w * 0.25, y: h, z: bz + d * 0.24 });
         }
         if (seed % 3 === 0) {
-          acUnitCoords.push({ x: bx + w * 0.22, y: h, z: bz - d * 0.2 });
+          acUnitCoords.push({ x: bx + w * 0.25, y: h, z: bz - d * 0.24 });
         }
 
         // Neon Times Square & Midtown Billboards
@@ -753,8 +1103,14 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
 
     if (padCoords.length > 0) {
       const padInst = new THREE.InstancedMesh(
-        new THREE.BoxGeometry(29.5, 0.28, 29.5),
-        new THREE.MeshStandardMaterial({ color: theme === "wakanda" ? 0x312e81 : 0x27272a, roughness: 0.85 }),
+        new THREE.BoxGeometry(30.1, 0.28, 30.1),
+        new THREE.MeshStandardMaterial({
+          color: theme === "wakanda" ? 0x4338ca : 0xffffff,
+          map: getSidewalkTexture(),
+          normalMap: getSidewalkNormalMap(),
+          normalScale: new THREE.Vector2(0.55, 0.55),
+          roughness: 0.84,
+        }),
         padCoords.length
       );
       padInst.receiveShadow = true;
@@ -773,7 +1129,13 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
     if (parkCoords.length > 0) {
       const parkInst = new THREE.InstancedMesh(
         new THREE.BoxGeometry(29, 0.34, 29),
-        new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.9 }),
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: getGrassTexture(),
+          normalMap: getGrassNormalMap(),
+          normalScale: new THREE.Vector2(0.65, 0.65),
+          roughness: 0.9,
+        }),
         parkCoords.length
       );
       parkInst.receiveShadow = true;
@@ -789,35 +1151,77 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
       worldGroup.add(parkInst);
     }
 
+    if (crownCoords.length > 0) {
+      const crownInst = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(1, 1.1, 1),
+        makeMetalMaterial(0x1f2937, 0.55, 0.45),
+        crownCoords.length
+      );
+      crownInst.receiveShadow = true;
+      crownCoords.forEach((cr, idx) => {
+        dummy.position.set(cr.x, cr.y - 0.55, cr.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(cr.w, 1, cr.d);
+        dummy.updateMatrix();
+        crownInst.setMatrixAt(idx, dummy.matrix);
+      });
+      crownInst.instanceMatrix.needsUpdate = true;
+      crownInst.computeBoundingSphere();
+      worldGroup.add(crownInst);
+    }
+
     if (treeCoords.length > 0) {
       const trunkInst = new THREE.InstancedMesh(
-        new THREE.CylinderGeometry(0.32, 0.5, 3.3, 7),
-        new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9, normalMap: getWoodNormal() }),
+        new THREE.CylinderGeometry(0.28, 0.52, 3.4, 9),
+        new THREE.MeshStandardMaterial({
+          color: 0x6d3b1a,
+          roughness: 0.92,
+          normalMap: getWoodNormal(),
+          normalScale: new THREE.Vector2(0.8, 0.8),
+        }),
         treeCoords.length
       );
+      // 3 overlapping organic foliage clusters per tree for realistic natural canopy silhouettes
       const canopyInst = new THREE.InstancedMesh(
-        new THREE.DodecahedronGeometry(2.55, 0),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }),
-        treeCoords.length
+        new THREE.IcosahedronGeometry(1.75, 1),
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          roughness: 0.86,
+          normalMap: getGrassNormalMap(),
+          normalScale: new THREE.Vector2(0.5, 0.5),
+        }),
+        treeCoords.length * 3
       );
       const tintColors = [
         new THREE.Color(0x166534),
         new THREE.Color(0x15803d),
         new THREE.Color(0x22c55e),
         new THREE.Color(0x4d7c0f),
-        new THREE.Color(0xf472b6), // spring blossom trees!
+        new THREE.Color(0xf472b6),
       ];
       treeCoords.forEach((t, idx) => {
-        dummy.position.set(t.x, 1.65 * t.scale, t.z);
+        dummy.position.set(t.x, 1.7 * t.scale, t.z);
         dummy.scale.setScalar(t.scale);
         dummy.rotation.set(0, t.x * 0.1, 0);
         dummy.updateMatrix();
         trunkInst.setMatrixAt(idx, dummy.matrix);
 
-        dummy.position.set(t.x, 4.15 * t.scale, t.z);
-        dummy.updateMatrix();
-        canopyInst.setMatrixAt(idx, dummy.matrix);
-        canopyInst.setColorAt(idx, tintColors[t.tint % tintColors.length]);
+        const baseCol = tintColors[t.tint % tintColors.length];
+        const offsets: [number, number, number, number][] = [
+          [0, 4.35, 0, 1.15],
+          [-0.85, 3.65, 0.65, 0.92],
+          [0.85, 3.75, -0.55, 0.9],
+        ];
+        for (let c = 0; c < 3; c++) {
+          const [ox, oy, oz, cs] = offsets[c];
+          dummy.position.set(t.x + ox * t.scale, oy * t.scale, t.z + oz * t.scale);
+          dummy.scale.set(t.scale * cs, t.scale * cs * 0.88, t.scale * cs);
+          dummy.rotation.set(c * 0.4, t.z * 0.2 + c, 0);
+          dummy.updateMatrix();
+          const cIdx = idx * 3 + c;
+          canopyInst.setMatrixAt(cIdx, dummy.matrix);
+          canopyInst.setColorAt(cIdx, baseCol);
+        }
       });
       trunkInst.instanceMatrix.needsUpdate = true;
       canopyInst.instanceMatrix.needsUpdate = true;
@@ -1046,12 +1450,18 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
 
     if (crosswalkCoords.length > 0) {
       const cwInst = new THREE.InstancedMesh(
-        new THREE.PlaneGeometry(11, 2.6),
-        new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.72 }),
+        new THREE.PlaneGeometry(11.4, 2.7),
+        new THREE.MeshStandardMaterial({
+          map: getCrosswalkTexture(),
+          transparent: true,
+          alphaTest: 0.08,
+          opacity: 0.94,
+          roughness: 0.78,
+        }),
         crosswalkCoords.length
       );
       crosswalkCoords.forEach((c, idx) => {
-        dummy.position.set(c.x, 0.055, c.z);
+        dummy.position.set(c.x, 0.056, c.z);
         dummy.rotation.set(-Math.PI / 2, 0, c.rot);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
@@ -1062,10 +1472,61 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
       worldGroup.add(cwInst);
     }
 
+    // NYC Street Fire Hydrants & Mail/Waste Bins
+    if (hydrantCoords.length > 0) {
+      const hydMat = makeMetalMaterial(0xdc2626, 0.45, 0.35);
+      const hydBody = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.18, 0.22, 0.78, 8), hydMat, hydrantCoords.length);
+      const hydCap = new THREE.InstancedMesh(new THREE.SphereGeometry(0.19, 8, 6), hydMat, hydrantCoords.length);
+      const hydNozzle = new THREE.InstancedMesh(new THREE.BoxGeometry(0.52, 0.14, 0.14), hydMat, hydrantCoords.length);
+      hydrantCoords.forEach((h, idx) => {
+        dummy.position.set(h.x, 0.67, h.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        hydBody.setMatrixAt(idx, dummy.matrix);
+        dummy.position.set(h.x, 1.06, h.z);
+        dummy.updateMatrix();
+        hydCap.setMatrixAt(idx, dummy.matrix);
+        dummy.position.set(h.x, 0.85, h.z);
+        dummy.updateMatrix();
+        hydNozzle.setMatrixAt(idx, dummy.matrix);
+      });
+      hydBody.instanceMatrix.needsUpdate = true;
+      hydCap.instanceMatrix.needsUpdate = true;
+      hydNozzle.instanceMatrix.needsUpdate = true;
+      hydBody.computeBoundingSphere();
+      hydCap.computeBoundingSphere();
+      hydNozzle.computeBoundingSphere();
+      worldGroup.add(hydBody, hydCap, hydNozzle);
+    }
+
+    if (binCoords.length > 0) {
+      const binInst = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(0.56, 1.05, 0.56),
+        makeMetalMaterial(0x1d4ed8, 0.5, 0.38),
+        binCoords.length
+      );
+      binCoords.forEach((b, idx) => {
+        dummy.position.set(b.x, 0.8, b.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        binInst.setMatrixAt(idx, dummy.matrix);
+      });
+      binInst.instanceMatrix.needsUpdate = true;
+      binInst.computeBoundingSphere();
+      worldGroup.add(binInst);
+    }
+
     if (spireCoords.length > 0) {
       const spInst = new THREE.InstancedMesh(
-        new THREE.CylinderGeometry(0.28, 0.78, 9, 8),
+        new THREE.CylinderGeometry(0.24, 0.72, 9, 8),
         makeMetalMaterial(0x94a3b8, 0.85, 0.2),
+        spireCoords.length
+      );
+      const spBeaconInst = new THREE.InstancedMesh(
+        new THREE.SphereGeometry(0.32, 6, 6),
+        new THREE.MeshBasicMaterial({ color: 0xef4444 }),
         spireCoords.length
       );
       spireCoords.forEach((sp, idx) => {
@@ -1074,38 +1535,63 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
         spInst.setMatrixAt(idx, dummy.matrix);
+        dummy.position.set(sp.x, sp.y + 9.15, sp.z);
+        dummy.updateMatrix();
+        spBeaconInst.setMatrixAt(idx, dummy.matrix);
       });
       spInst.instanceMatrix.needsUpdate = true;
+      spBeaconInst.instanceMatrix.needsUpdate = true;
       spInst.computeBoundingSphere();
-      worldGroup.add(spInst);
+      spBeaconInst.computeBoundingSphere();
+      worldGroup.add(spInst, spBeaconInst);
     }
 
     if (waterTankCoords.length > 0) {
       const tankInst = new THREE.InstancedMesh(
-        new THREE.CylinderGeometry(1.4, 1.4, 2.8, 10),
+        new THREE.CylinderGeometry(1.35, 1.35, 2.5, 10),
         new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.82, normalMap: getWoodNormal() }),
         waterTankCoords.length
       );
+      const tankLidInst = new THREE.InstancedMesh(
+        new THREE.ConeGeometry(1.45, 0.9, 10),
+        makeMetalMaterial(0x334155, 0.6, 0.4),
+        waterTankCoords.length
+      );
+      const tankLegInst = new THREE.InstancedMesh(
+        new THREE.CylinderGeometry(0.75, 0.95, 1.1, 6),
+        makeMetalMaterial(0x1f2937, 0.7, 0.35),
+        waterTankCoords.length
+      );
       waterTankCoords.forEach((wt, idx) => {
-        dummy.position.set(wt.x, wt.y + 1.8, wt.z);
+        dummy.position.set(wt.x, wt.y + 0.55, wt.z);
         dummy.rotation.set(0, 0, 0);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
+        tankLegInst.setMatrixAt(idx, dummy.matrix);
+        dummy.position.set(wt.x, wt.y + 2.35, wt.z);
+        dummy.updateMatrix();
         tankInst.setMatrixAt(idx, dummy.matrix);
+        dummy.position.set(wt.x, wt.y + 4.05, wt.z);
+        dummy.updateMatrix();
+        tankLidInst.setMatrixAt(idx, dummy.matrix);
       });
+      tankLegInst.instanceMatrix.needsUpdate = true;
       tankInst.instanceMatrix.needsUpdate = true;
+      tankLidInst.instanceMatrix.needsUpdate = true;
+      tankLegInst.computeBoundingSphere();
       tankInst.computeBoundingSphere();
-      worldGroup.add(tankInst);
+      tankLidInst.computeBoundingSphere();
+      worldGroup.add(tankLegInst, tankInst, tankLidInst);
     }
 
     if (acUnitCoords.length > 0) {
       const acInst = new THREE.InstancedMesh(
-        new THREE.BoxGeometry(2.6, 1.5, 2.2),
+        new THREE.BoxGeometry(2.6, 1.4, 2.2),
         makeMetalMaterial(0x64748b, 0.6, 0.45),
         acUnitCoords.length
       );
       acUnitCoords.forEach((ac, idx) => {
-        dummy.position.set(ac.x, ac.y + 0.75, ac.z);
+        dummy.position.set(ac.x, ac.y + 0.7, ac.z);
         dummy.rotation.set(0, 0, 0);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
@@ -1118,8 +1604,12 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
 
     if (helipadCoords.length > 0) {
       const hpInst = new THREE.InstancedMesh(
-        new THREE.RingGeometry(3.2, 4.4, 20),
-        new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide }),
+        new THREE.PlaneGeometry(8.5, 8.5),
+        new THREE.MeshStandardMaterial({
+          map: getHelipadTexture(),
+          roughness: 0.72,
+          metalness: 0.25,
+        }),
         helipadCoords.length
       );
       helipadCoords.forEach((hp, idx) => {
@@ -1136,41 +1626,80 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
 
     // ---- Iconic Landmarks ----
     if (theme === "newyork") {
-      // 1. Grand Avengers Tower (-22, -176)
+      // 1. Grand Avengers Tower (-22, -176) with Enterable Stark Atrium Lobby!
       const avTower = new THREE.Group();
       const baseT = new THREE.Mesh(
-        new THREE.BoxGeometry(24, 88, 24),
+        new THREE.BoxGeometry(24, 56.4, 24),
         makeMetalMaterial(0x1e293b, 0.85, 0.2)
       );
-      baseT.position.y = 44;
+      baseT.position.y = 5.6 + 28.2;
+      const midT = new THREE.Mesh(
+        new THREE.BoxGeometry(20, 26, 20),
+        makeMetalMaterial(0x0f172a, 0.88, 0.16)
+      );
+      midT.position.y = 75;
       const crown = new THREE.Mesh(
-        new THREE.CylinderGeometry(4.8, 12, 26, 6),
+        new THREE.CylinderGeometry(4.8, 11, 24, 6),
         makeMetalMaterial(0x38bdf8, 0.92, 0.16, 0x0284c7, 0.45)
       );
-      crown.position.y = 98;
-      const logoBar = new THREE.Mesh(
-        new THREE.BoxGeometry(11, 11, 1.6),
-        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      crown.position.y = 99;
+      const avHelipad = new THREE.Mesh(
+        new THREE.CylinderGeometry(8.5, 6.2, 1.4, 16),
+        makeMetalMaterial(0x334155, 0.72, 0.3)
       );
-      logoBar.position.set(0, 74, 12.4);
-      avTower.add(baseT, crown, logoBar);
+      avHelipad.position.set(0, 81, 13.5);
+      const avHeliTop = new THREE.Mesh(
+        new THREE.PlaneGeometry(11.5, 11.5),
+        new THREE.MeshStandardMaterial({ map: getHelipadTexture(), roughness: 0.7 })
+      );
+      avHeliTop.rotation.x = -Math.PI / 2;
+      avHeliTop.position.set(0, 81.75, 13.5);
+      const aMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+      const aLegL = new THREE.Mesh(new THREE.BoxGeometry(1.1, 11.5, 0.9), aMat);
+      aLegL.position.set(-2.3, 68, 10.6);
+      aLegL.rotation.z = -0.34;
+      const aLegR = new THREE.Mesh(new THREE.BoxGeometry(1.1, 11.5, 0.9), aMat);
+      aLegR.position.set(2.3, 68, 10.6);
+      aLegR.rotation.z = 0.34;
+      const aBar = new THREE.Mesh(new THREE.BoxGeometry(6.8, 1.1, 0.9), aMat);
+      aBar.position.set(0, 66.5, 10.6);
+      avTower.add(baseT, midT, crown, avHelipad, avHeliTop, aLegL, aLegR, aBar);
       avTower.position.set(-22, 0, -176);
       worldGroup.add(avTower);
-      buildings.push({ minX: -34, maxX: -10, minZ: -188, maxZ: -164, height: 88, cx: -22, cz: -176 });
+      buildings.push({ minX: -34, maxX: -10, minZ: -188, maxZ: -164, minY: 5.6, height: 88, cx: -22, cz: -176 });
       walkableDecks.push({ minX: -34, maxX: -10, minZ: -188, maxZ: -164, y: 88 });
+      registerEnterableBuilding(-22, -176, 24, 24, 88, makeMetalMaterial(0x1e293b, 0.85, 0.2), 1, "stark", "بهو برج الأفنجرز", true);
+      padBlocks.add("-22,-176");
 
-      // 2. Empire State Building (110, -198)
-      const empBase = new THREE.Mesh(
-        new THREE.BoxGeometry(22, 92, 22),
-        makeMetalMaterial(0x334155, 0.72, 0.28)
+      // 2. Empire State Building (110, -198) — Art-Deco stepped tiers + Walk-in Lobby
+      registerEnterableBuilding(110, -198, 22, 22, 92, bMatA, 1, "bank", "بهو مبنى إمباير ستيت");
+      padBlocks.add("110,-198");
+      const empTier2 = new THREE.Mesh(
+        new THREE.BoxGeometry(16, 22, 16),
+        makeMetalMaterial(0x475569, 0.72, 0.25)
       );
-      registerBuilding(empBase, 110, -198, 22, 22, 92);
+      empTier2.position.set(110, 67, -198);
+      const empTier3 = new THREE.Mesh(
+        new THREE.BoxGeometry(11, 14, 11),
+        makeMetalMaterial(0x64748b, 0.75, 0.22)
+      );
+      empTier3.position.set(110, 85, -198);
+      const empCrownGlow = new THREE.Mesh(
+        new THREE.BoxGeometry(11.6, 1.4, 11.6),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+      );
+      empCrownGlow.position.set(110, 91.5, -198);
       const empMast = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.45, 2.5, 32, 8),
-        makeMetalMaterial(0xfef08a, 0.9, 0.2, 0xfacc15, 0.4)
+        new THREE.CylinderGeometry(0.42, 2.4, 34, 8),
+        makeMetalMaterial(0xfef08a, 0.9, 0.2, 0xfacc15, 0.45)
       );
-      empMast.position.set(110, 108, -198);
-      worldGroup.add(empMast);
+      empMast.position.set(110, 109, -198);
+      const empBeacon = new THREE.Mesh(
+        new THREE.SphereGeometry(0.65, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xef4444 })
+      );
+      empBeacon.position.set(110, 126.2, -198);
+      worldGroup.add(empTier2, empTier3, empCrownGlow, empMast, empBeacon);
 
       // 3. Stark Expo / Baxter Geodesic Dome (-198, -22)
       const dome = new THREE.Mesh(
@@ -1178,8 +1707,14 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
         makeMetalMaterial(0x38bdf8, 0.85, 0.18, 0x0284c7, 0.25)
       );
       dome.position.set(-198, 0, -22);
-      worldGroup.add(dome);
-      buildings.push({ minX: -212, maxX: -184, minZ: -36, maxZ: -8, height: 14, cx: -198, cz: -22 });
+      const domeRing = new THREE.Mesh(
+        new THREE.TorusGeometry(14.2, 0.55, 8, 28),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      );
+      domeRing.rotation.x = Math.PI / 2;
+      domeRing.position.set(-198, 0.6, -22);
+      worldGroup.add(dome, domeRing);
+      buildings.push({ minX: -212, maxX: -184, minZ: -36, maxZ: -8, minY: 0, height: 14, cx: -198, cz: -22 });
 
       // 4. Madison Square Arena (176, 66)
       const arenaBody = new THREE.Mesh(
@@ -1195,42 +1730,55 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
       arenaGlow.position.set(176, 15.8, 66);
       worldGroup.add(arenaGlow);
 
-      // 5. Sanctum Sanctorum Mansion (-198, 198)
-      const sanctumBody = new THREE.Mesh(
-        new THREE.BoxGeometry(22, 24, 22),
-        new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.75 })
-      );
-      registerBuilding(sanctumBody, -198, 198, 22, 22, 24);
+      // 5. Sanctum Sanctorum Mansion (-198, 198) — Enterable Mystic Interior!
+      registerEnterableBuilding(-198, 198, 22, 22, 24, bMatC, 1, "sanctum", "قصر سانكتوم سانكتوروم");
+      padBlocks.add("-198,198");
       const sanctumRoof = new THREE.Mesh(
-        new THREE.ConeGeometry(14, 10, 4),
+        new THREE.ConeGeometry(15, 10.5, 4),
         makeMetalMaterial(0x1e293b, 0.65, 0.35)
       );
       sanctumRoof.rotation.y = Math.PI / 4;
-      sanctumRoof.position.set(-198, 29, 198);
+      sanctumRoof.position.set(-198, 29.2, 198);
       const sanctumSeal = new THREE.Mesh(
         new THREE.TorusGeometry(3.2, 0.28, 8, 20),
         new THREE.MeshBasicMaterial({ color: 0xf59e0b })
       );
       sanctumSeal.position.set(-198, 18, 209.4);
-      worldGroup.add(sanctumRoof, sanctumSeal);
+      const sealBarV = new THREE.Mesh(
+        new THREE.BoxGeometry(0.32, 6.2, 0.28),
+        new THREE.MeshBasicMaterial({ color: 0xf59e0b })
+      );
+      sealBarV.position.set(-198, 18, 209.4);
+      const sealBarH = new THREE.Mesh(
+        new THREE.BoxGeometry(6.2, 0.32, 0.28),
+        new THREE.MeshBasicMaterial({ color: 0xf59e0b })
+      );
+      sealBarH.position.set(-198, 18, 209.4);
+      worldGroup.add(sanctumRoof, sanctumSeal, sealBarV, sealBarH);
 
-      // Central Park Twin Lakes
+      // Central Park Twin Lakes (safely tucked inside grass blocks [-110,-110] and [-154,-154])
       for (const [lx, lz, lr] of [
-        [-132, -132, 22],
-        [-176, -176, 16],
+        [-110, -110, 11.8],
+        [-154, -154, 11.2],
       ]) {
+        const pondRim = new THREE.Mesh(
+          new THREE.RingGeometry(lr - 0.3, lr + 1.0, 28),
+          new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.72 })
+        );
+        pondRim.rotation.x = -Math.PI / 2;
+        pondRim.position.set(lx, 0.39, lz);
         const pond = new THREE.Mesh(
           new THREE.CircleGeometry(lr, 28),
           new THREE.MeshPhysicalMaterial({
             color: 0x0284c7,
-            roughness: 0.12,
-            metalness: 0.1,
-            clearcoat: 0.9,
+            roughness: 0.1,
+            metalness: 0.12,
+            clearcoat: 0.92,
           })
         );
         pond.rotation.x = -Math.PI / 2;
-        pond.position.set(lx, 0.2, lz);
-        worldGroup.add(pond);
+        pond.position.set(lx, 0.37, lz);
+        worldGroup.add(pondRim, pond);
       }
 
       // Brooklyn Outer Island & Distant Skyline (x = 568..708, surrounded by ocean)
@@ -1247,6 +1795,8 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
       }
 
       // 3 Grand Suspension Bridges connecting Manhattan (376) to Brooklyn (568)
+      const bridgeSteelMat = makeMetalMaterial(0x991b1b, 0.65, 0.32);
+      const cableMat = makeMetalMaterial(0xcbd5e1, 0.85, 0.25);
       for (const bz of [-176, 0, 176]) {
         const deck = new THREE.Mesh(
           new THREE.BoxGeometry(205, 1.8, 15),
@@ -1256,13 +1806,62 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
         worldGroup.add(deck);
         walkableDecks.push({ minX: 368, maxX: 575, minZ: bz - 7.5, maxZ: bz + 7.5, y: 1.8 });
 
+        // Side guardrails
+        for (const side of [-1, 1]) {
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(205, 1.0, 0.35), cableMat);
+          rail.position.set(472, 2.2, bz + side * 7.3);
+          worldGroup.add(rail);
+        }
+
+        // Suspension towers + twin legs + crossbars
         for (const tx of [418, 524]) {
-          const tower = new THREE.Mesh(
-            new THREE.BoxGeometry(3.5, 32, 16),
-            makeMetalMaterial(0x991b1b, 0.65, 0.32)
+          for (const legSide of [-1, 1]) {
+            const leg = new THREE.Mesh(new THREE.BoxGeometry(3.4, 32, 2.6), bridgeSteelMat);
+            leg.position.set(tx, 16, bz + legSide * 6.8);
+            worldGroup.add(leg);
+          }
+          for (const crossY of [14, 24, 31.2]) {
+            const cross = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.2, 16), bridgeSteelMat);
+            cross.position.set(tx, crossY, bz);
+            worldGroup.add(cross);
+          }
+        }
+
+        // Catenary Main Suspension Cables & Vertical Suspenders
+        for (const side of [-1, 1]) {
+          const cz = bz + side * 6.9;
+          const curvePts: THREE.Vector3[] = [];
+          for (let s = 0; s <= 18; s++) {
+            const t = s / 18;
+            const px = 374 + t * 196;
+            const dxMid = (px - 471) / 53;
+            let py = 31.2;
+            if (px < 418) {
+              const u = (px - 374) / 44;
+              py = 2.4 + u * u * 28.8;
+            } else if (px <= 524) {
+              py = 8.5 + dxMid * dxMid * 22.7;
+            } else {
+              const u = (570 - px) / 46;
+              py = 2.4 + u * u * 28.8;
+            }
+            curvePts.push(new THREE.Vector3(px, py, cz));
+            if (s > 0 && s < 18) {
+              const suspH = py - 1.8;
+              const susp = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.11, 0.11, suspH, 5),
+                cableMat
+              );
+              susp.position.set(px, 1.8 + suspH / 2, cz);
+              worldGroup.add(susp);
+            }
+          }
+          const cableCurve = new THREE.CatmullRomCurve3(curvePts);
+          const cableMesh = new THREE.Mesh(
+            new THREE.TubeGeometry(cableCurve, 22, 0.34, 6, false),
+            cableMat
           );
-          tower.position.set(tx, 16, bz);
-          worldGroup.add(tower);
+          worldGroup.add(cableMesh);
         }
       }
 
@@ -1318,16 +1917,39 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
       vesselSpecs.forEach((vs, idx) => {
         const ferry = new THREE.Group();
         const hull = new THREE.Mesh(
-          new THREE.BoxGeometry(7, 2.4, 22),
+          new THREE.BoxGeometry(7.2, 2.4, 21),
           makeMetalMaterial(vs.color, 0.4, 0.4)
         );
         hull.position.y = 1.1;
+        const prow = new THREE.Mesh(
+          new THREE.ConeGeometry(3.8, 5.5, 4),
+          makeMetalMaterial(vs.color, 0.4, 0.4)
+        );
+        prow.rotation.x = Math.PI / 2;
+        prow.rotation.y = Math.PI / 4;
+        prow.scale.set(1.25, 1, 0.5);
+        prow.position.set(0, 1.1, 13.0);
         const cabin = new THREE.Mesh(
-          new THREE.BoxGeometry(5.6, 2.6, 12),
+          new THREE.BoxGeometry(5.6, 2.6, 12.5),
           makeMetalMaterial(0xf8fafc, 0.3, 0.4)
         );
         cabin.position.y = 3.4;
-        ferry.add(hull, cabin);
+        const wheelhouse = new THREE.Mesh(
+          new THREE.BoxGeometry(4.4, 1.8, 4.2),
+          makeMetalMaterial(0xe2e8f0, 0.35, 0.35)
+        );
+        wheelhouse.position.set(0, 5.3, 2.5);
+        const bridgeGlass = new THREE.Mesh(
+          new THREE.BoxGeometry(4.5, 0.85, 1.6),
+          makeMetalMaterial(0x0ea5e9, 0.92, 0.1)
+        );
+        bridgeGlass.position.set(0, 5.45, 3.9);
+        const funnel = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.65, 0.85, 2.6, 8),
+          makeMetalMaterial(0xdc2626, 0.45, 0.35)
+        );
+        funnel.position.set(0, 5.8, -3.5);
+        ferry.add(hull, prow, cabin, wheelhouse, bridgeGlass, funnel);
         if (vs.axis === "z") {
           ferry.position.set(vs.fixed, -0.1, vs.start);
         } else {
@@ -1346,32 +1968,63 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
       });
 
       // Statue of Liberty Island (465, 255)
-      const island = new THREE.Mesh(
-        new THREE.CylinderGeometry(20, 24, 3.8, 12),
-        new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 })
-      );
+      const copperMat = new THREE.MeshStandardMaterial({ color: 0x34d399, roughness: 0.56, metalness: 0.24 });
+      const pedStone = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.82 });
+      const island = new THREE.Mesh(new THREE.CylinderGeometry(20, 24, 3.8, 12), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 }));
       island.position.set(465, 1.9, 255);
-      const ladyBody = new THREE.Mesh(
-        new THREE.CylinderGeometry(3.4, 5.8, 30, 10),
-        new THREE.MeshStandardMaterial({ color: 0x34d399, roughness: 0.6, metalness: 0.2 })
-      );
-      ladyBody.position.set(465, 18, 255);
+      const ped1 = new THREE.Mesh(new THREE.CylinderGeometry(11, 13, 5.5, 8), pedStone);
+      ped1.position.set(465, 6.2, 255);
+      const ped2 = new THREE.Mesh(new THREE.BoxGeometry(11, 7.5, 11), pedStone);
+      ped2.position.set(465, 12.5, 255);
+      const ladyBody = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 5.2, 22, 10), copperMat);
+      ladyBody.position.set(465, 27, 255);
+      const ladyHead = new THREE.Mesh(new THREE.SphereGeometry(2.2, 10, 10), copperMat);
+      ladyHead.position.set(465, 39.5, 255);
+      const armUp = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 1.0, 10, 8), copperMat);
+      armUp.position.set(467.8, 39.5, 255);
+      armUp.rotation.z = -0.22;
+      const tablet = new THREE.Mesh(new THREE.BoxGeometry(1.1, 3.8, 2.6), copperMat);
+      tablet.position.set(461.8, 34, 256.2);
       const torch = new THREE.Mesh(
-        new THREE.SphereGeometry(1.9, 10, 8),
+        new THREE.ConeGeometry(1.5, 3.4, 8),
         new THREE.MeshBasicMaterial({ color: 0xfacc15 })
       );
-      torch.position.set(467.5, 35, 255);
-      worldGroup.add(island, ladyBody, torch);
+      torch.position.set(469.1, 45.2, 255);
+      worldGroup.add(island, ped1, ped2, ladyBody, ladyHead, armUp, tablet, torch);
+      for (let sp = 0; sp < 7; sp++) {
+        const ang = -0.9 + (sp / 6) * 1.8;
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.28, 2.2, 4), copperMat);
+        spike.position.set(465 + Math.sin(ang) * 2.5, 41.8 + Math.cos(ang) * 1.0, 256.5);
+        spike.rotation.z = -ang;
+        worldGroup.add(spike);
+      }
 
       // Harbor Lighthouse (440, -245)
+      const lhRock = new THREE.Mesh(new THREE.CylinderGeometry(8, 11, 3.2, 10), pedStone);
+      lhRock.position.set(440, 1.2, -245);
       const lhTower = new THREE.Mesh(
-        new THREE.CylinderGeometry(2, 3.2, 26, 10),
+        new THREE.CylinderGeometry(2, 3.3, 24, 12),
         new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 })
       );
-      lhTower.position.set(440, 13, -245);
-      worldGroup.add(lhTower);
+      lhTower.position.set(440, 14, -245);
+      const lhStripe = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.45, 2.85, 8, 12),
+        new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 })
+      );
+      lhStripe.position.set(440, 14, -245);
+      const lhGallery = new THREE.Mesh(
+        new THREE.CylinderGeometry(3.1, 2.8, 1.1, 12),
+        makeMetalMaterial(0x0f172a, 0.8, 0.3)
+      );
+      lhGallery.position.set(440, 25.5, -245);
+      const lhCap = new THREE.Mesh(
+        new THREE.ConeGeometry(2.4, 2.5, 12),
+        new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.45 })
+      );
+      lhCap.position.set(440, 28.4, -245);
+      worldGroup.add(lhRock, lhTower, lhStripe, lhGallery, lhCap);
       lighthouseBeam = new THREE.Group();
-      lighthouseBeam.position.set(440, 25.5, -245);
+      lighthouseBeam.position.set(440, 26.8, -245);
       const beamCone = new THREE.Mesh(
         new THREE.ConeGeometry(9, 65, 10, 1, true),
         new THREE.MeshBasicMaterial({
@@ -1508,26 +2161,48 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
     ];
     for (let h = 0; h < 7; h++) {
       const heli = new THREE.Group();
-      const body = new THREE.Mesh(
-        new THREE.CapsuleGeometry(0.9, 2.8, 6, 10),
-        makeMetalMaterial(h % 2 === 0 ? 0x1e3a8a : 0x334155, 0.8, 0.25)
-      );
+      const heliMat = makeMetalMaterial(h % 2 === 0 ? 0x1e3a8a : 0x334155, 0.8, 0.25);
+      const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.92, 2.7, 6, 10), heliMat);
       body.rotation.x = Math.PI / 2;
-      const rotor = new THREE.Mesh(
-        new THREE.BoxGeometry(7.2, 0.12, 0.35),
+      const canopy = new THREE.Mesh(
+        new THREE.SphereGeometry(0.86, 10, 8),
+        makeMetalMaterial(0x0ea5e9, 0.94, 0.08)
+      );
+      canopy.scale.set(1, 0.82, 1.35);
+      canopy.position.set(0, 0.18, 1.15);
+      const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.42, 3.8, 8), heliMat);
+      boom.rotation.x = Math.PI / 2;
+      boom.position.set(0, 0.25, -2.9);
+      const tailFin = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.3, 0.7), heliMat);
+      tailFin.position.set(0, 0.85, -4.5);
+      const tailRotor = new THREE.Mesh(
+        new THREE.BoxGeometry(0.12, 1.7, 0.22),
         makeMetalMaterial(0x0f172a, 0.9, 0.2)
       );
-      rotor.position.y = 1.15;
+      tailRotor.position.set(0.22, 0.85, -4.5);
+      const rotor = new THREE.Mesh(
+        new THREE.BoxGeometry(7.8, 0.1, 0.35),
+        makeMetalMaterial(0x0f172a, 0.9, 0.2)
+      );
+      rotor.position.y = 1.25;
+      const skidMat = makeMetalMaterial(0x94a3b8, 0.7, 0.3);
+      for (const sx of [-0.75, 0.75]) {
+        const skid = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 3.4, 6), skidMat);
+        skid.rotation.x = Math.PI / 2;
+        skid.position.set(sx, -1.05, 0.15);
+        heli.add(skid);
+      }
       const spot = new THREE.Mesh(
         new THREE.SphereGeometry(0.32, 8, 8),
         new THREE.MeshBasicMaterial({ color: 0xfef08a })
       );
-      spot.position.set(0, -0.7, 1.5);
-      heli.add(body, rotor, spot);
+      spot.position.set(0, -0.75, 1.65);
+      heli.add(body, canopy, boom, tailFin, tailRotor, rotor, spot);
       worldGroup.add(heli);
       helicopters.push({
         group: heli,
         rotor,
+        tailRotor,
         cx: heliCenters[h][0],
         cz: heliCenters[h][1],
         radius: 64 + (h % 3) * 24,
@@ -1660,6 +2335,33 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
     return false;
   };
 
+  const groundHeightAt = (x: number, z: number): number => {
+    if (!isOnLand(x, z)) return -0.35;
+    if (theme === "helicarrier") {
+      return Math.abs(x) <= 41 ? 0.2 : 0.0;
+    }
+    if (theme === "asgard") {
+      return Math.abs(x) <= 11.4 ? 0.24 : 0.0;
+    }
+    for (const intr of interiors) {
+      if (x >= intr.minX && x <= intr.maxX && z >= intr.minZ && z <= intr.maxZ) {
+        return intr.floorY;
+      }
+    }
+    const nbx = Math.round((x - 22) / 44) * 44 + 22;
+    const nbz = Math.round((z - 22) / 44) * 44 + 22;
+    const key = `${nbx},${nbz}`;
+    if (Math.abs(x - nbx) <= 14.5 && Math.abs(z - nbz) <= 14.5 && parkBlocks.has(key)) {
+      return 0.35;
+    }
+    if (Math.abs(x - nbx) <= 15.05 && Math.abs(z - nbz) <= 15.05 && padBlocks.has(key)) {
+      return 0.28;
+    }
+    const nearRoadX = Math.abs(Math.round(x / 44) * 44 - x) <= 7.0;
+    const nearRoadZ = Math.abs(Math.round(z / 44) * 44 - z) <= 7.0;
+    return nearRoadX || nearRoadZ ? 0.05 : 0.0;
+  };
+
   const animateMap = (time: number, dt: number) => {
     oceanUniforms.uTime.value = time;
 
@@ -1716,6 +2418,7 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
       h.group.position.set(nx, h.altitude + Math.sin(time * 1.4) * 1.2, nz);
       h.group.rotation.y = -ang;
       h.rotor.rotation.y += dt * 26;
+      if (h.tailRotor) h.tailRotor.rotation.x += dt * 38;
     }
 
     for (const g of seagulls) {
@@ -1746,6 +2449,7 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
     worldGroup,
     pillars,
     buildings,
+    interiors,
     walkableDecks,
     ambientParticles,
     particleRiseSpeed,
@@ -1761,5 +2465,6 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
     rimColor,
     rimIntensity,
     isOnLand,
+    groundHeightAt,
   };
 }

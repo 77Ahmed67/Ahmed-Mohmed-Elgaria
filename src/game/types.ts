@@ -650,8 +650,13 @@ export const MAPS: Record<MapTheme, MapDef> = {
 
 export interface ChapterDef {
   chapter: number;
+  missionRange: string;
   heroId: HeroId;
+  squadHeroIds: HeroId[];
   chapterName: string;
+  storyArc: string;
+  heroesRole: string;
+  storyDetails: string;
   defaultMap: MapTheme;
   bossName: string;
   bossBriefing: string;
@@ -660,111 +665,93 @@ export interface ChapterDef {
 export const CHAPTERS: ChapterDef[] = [
   {
     chapter: 1,
-    heroId: "spiderman",
-    chapterName: "فصل سبايدرمان: تايمز سكوير وكوينز",
+    missionRange: "1 – 20",
+    heroId: "ironman",
+    squadHeroIds: ["ironman", "cap", "spiderman", "black_widow", "hawkeye", "batman", "thor", "superman", "hulk", "black_panther", "doctor_strange", "scarlet_witch"],
+    chapterName: "الاستنفار",
+    storyArc: "تأمين المقر وقطع التشويش الأولي",
+    heroesRole: "انتشار أولي للفرق وتحديد نقاط الخطر",
+    storyDetails:
+      "ينتشر الأبطال الـ 12 فور رصد التشويش الأولي: يؤمّن أيرون مان وكابتن أمريكا محيط المقر، ويمسح سبايدرمان وبلاك ويدو وهوك آي نقاط الخطر مع غطاء جوي من ثور وسوبرمان وهالك وباتمان وبلاك بانثر وسترينج وواندا.",
     defaultMap: "newyork",
-    bossName: "راينو المدرع",
+    bossName: "قائد التشويش المدرع",
     bossBriefing:
-      "تأرجح بين ناطحات السحاب في تايمز سكوير بنيويورك وأوقف هجوم راينو وعصاباته.",
+      "اتحد مع طليعة الأبطال لتأمين مقر الأفنجرز وإسقاط قائد وحدات التشويش الأولي في تايمز سكوير ومحيط البرج.",
   },
   {
     chapter: 2,
-    heroId: "superman",
-    chapterName: "فصل سوبرمان: سماء مانهاتن العليا",
+    missionRange: "21 – 40",
+    heroId: "cap",
+    squadHeroIds: ["cap", "hulk", "superman", "thor", "ironman", "batman", "black_panther", "hawkeye", "black_widow", "scarlet_witch", "doctor_strange", "spiderman"],
+    chapterName: "خطوط الإمداد",
+    storyArc: "حماية القوافل وفتح الممرات",
+    heroesRole: "تبادل دعم لوجستي وفتح الطرق المغلقة",
+    storyDetails:
+      "يتقاسم الأبطال الـ 12 حماية القوافل الحيوية: يفتح كابتن أمريكا وهالك الطرق المغلقة، ويصد سوبرمان وثور وأيرون مان الغارات عن الإمدادات، بينما يؤمّن باتمان وبلاك بانثر وهوك آي الكمائن بتبادل دعم لوجستي مع بقية الفريق.",
     defaultMap: "newyork",
-    bossName: "الجنرال زود المدرع",
+    bossName: "مدمر القوافل الثقيل",
     bossBriefing:
-      "حلّق فوق أبراج نيويورك واستخدم أشعة الليزر والنفخة الجليدية ضد غزو زود.",
+      "افتح الممر الرئيسي أمام قوافل الدعم اللوجستي للأبطال الـ 12 واسحق الآلية الثقيلة التي تغلق الطريق.",
   },
   {
     chapter: 3,
-    heroId: "batman",
-    chapterName: "فصل باتمان: أزقة مانهاتن الليلية",
+    missionRange: "41 – 60",
+    heroId: "spiderman",
+    squadHeroIds: ["spiderman", "batman", "hawkeye", "thor", "ironman", "superman", "black_panther", "cap", "hulk", "doctor_strange", "scarlet_witch", "black_widow"],
+    chapterName: "الموانئ والأبراج",
+    storyArc: "استعادة الاتصالات وكشف الإشارات",
+    heroesRole: "ربط الأبراج وتشغيل قنوات الطوارئ",
+    storyDetails:
+      "يتعاون الأبطال الـ 12 عند الموانئ والأبراج الشاهقة: يتسلق سبايدرمان وباتمان وهوك آي الأبراج لربط المرسلات، ويشغّل ثور وأيرون مان قنوات الطوارئ بينما يكشف سترينج وواندا وبلاك ويدو الإشارات تحت حماية سوبرمان وهالك وبانثر وكاب.",
     defaultMap: "newyork",
-    bossName: "باين العملاق المدرع",
+    bossName: "سيد الصواعق والاتصالات",
     bossBriefing:
-      "استخدم الخطاف والباتارانغ بين أحياء نيويورك لإسقاط جيش المرتزقة وباين.",
+      "أعد تشغيل قناة الطوارئ المركزية فوق ميناء مانهاتن وأسقط المتحكم في قطع الإشارات.",
   },
   {
     chapter: 4,
-    heroId: "thor",
-    chapterName: "فصل ثور: عاصفة وسط نيويورك",
+    missionRange: "61 – 80",
+    heroId: "hulk",
+    squadHeroIds: ["hulk", "superman", "thor", "doctor_strange", "cap", "scarlet_witch", "spiderman", "black_widow", "ironman", "batman", "black_panther", "hawkeye"],
+    chapterName: "الضواحي المنهارة",
+    storyArc: "مواجهة الفوضى ومنع التوسع",
+    heroesRole: "احتواء الموجات وحماية مناطق الإخلاء",
+    storyDetails:
+      "يشكّل الأبطال الـ 12 طوق إنقاذ في الضواحي المنهارة: يحتوِي هالك وسوبرمان وثور موجات الغزو، ويحمي سترينج وكابتن أمريكا وواندا مناطق الإخلاء بينما ينقذ سبايدرمان وبلاك ويدو وأيرون مان وباتمان وبانثر وهوك آي المدنيين.",
     defaultMap: "newyork",
-    bossName: "المدمر الأسغاردي (Destroyer)",
+    bossName: "طاغية الفوضى المدرع",
     bossBriefing:
-      "حلّق فوق شوارع ميدتاون نيويورك وحطّم الآلة العملاقة بصواعق ميولنير.",
+      "امنَع توسع الدمار في الضواحي الشمالية واحمِ آخر مناطق الإخلاء بهزيمة قائد موجات الفوضى.",
   },
   {
     chapter: 5,
-    heroId: "ironman",
-    chapterName: "فصل آيرون مان: دفاع برج الأفنجرز",
+    missionRange: "81 – 100",
+    heroId: "black_widow",
+    squadHeroIds: ["black_widow", "batman", "ironman", "doctor_strange", "hawkeye", "black_panther", "superman", "scarlet_witch", "thor", "hulk", "cap", "spiderman"],
+    chapterName: "القبو الرقمي",
+    storyArc: "تعقّب مصدر الاختراق ومفاتيح التشفير",
+    heroesRole: "كسر الطبقات الدفاعية وتجاوز الكمائن",
+    storyDetails:
+      "ينفذ الأبطال الـ 12 عملية تعقّب دقيقة نحو القبو الرقمي: تكسر بلاك ويدو وباتمان وأيرون مان الطبقات الدفاعية لاستخراج مفاتيح التشفير، ويتجاوز سترينج وهوك آي وبلاك بانثر الكمائن بإسناد هجومي من سوبرمان وواندا وثور وهالك وكاب وسبايدرمان.",
     defaultMap: "newyork",
-    bossName: "أولترون الفولاذي",
+    bossName: "أولترون — حارس التشفير الرقمي",
     bossBriefing:
-      "انطلق من برج الأفنجرز في قلب نيويورك ودمّر أسطول أولترون بأشعة الريبولسور.",
+      "تجاوز الطبقة الدفاعية الأخيرة داخل القبو الرقمي واستعد مفاتيح التشفير من قبضة أولترون.",
   },
   {
     chapter: 6,
-    heroId: "hulk",
-    chapterName: "فصل هالك: معركة هارلم وسنترال بارك",
+    missionRange: "101 – 120",
+    heroId: "thor",
+    squadHeroIds: ["thor", "superman", "ironman", "cap", "hulk", "spiderman", "batman", "black_panther", "doctor_strange", "black_widow", "scarlet_witch", "hawkeye"],
+    chapterName: "قلب المفاعل",
+    storyArc: "إغلاق النواة والنجاة من الانهيار",
+    heroesRole: "اتحاد الأبطال الـ 12 لإغلاق النواة وإنهاء الأزمة",
+    storyDetails:
+      "معركة المصير باتحاد جميع الأبطال الـ 12 في قلب المفاعل: تسيطر سكارليت ويتش وسترينج وثور على طاقة النواة، ويفتح هالك وسوبرمان وكاب وبانثر الطريق بينما يثبّت أيرون مان وباتمان وبلاك ويدو وهوك آي وسبايدرمان صمامات الإغلاق قبل الانهيار.",
     defaultMap: "newyork",
-    bossName: "أبومينيشن المدرع",
+    bossName: "سيد النواة والانهيار (ثانوس)",
     bossBriefing:
-      "اقفز فوق حدائق سنترال بارك ومباني نيويورك واسحق الوحوش المدرعة بقبضتيك.",
-  },
-  {
-    chapter: 7,
-    heroId: "cap",
-    chapterName: "فصل كابتن أمريكا: تحرير بروكلين وميدتاون",
-    defaultMap: "newyork",
-    bossName: "الجمجمة الحمراء المدرع",
-    bossBriefing:
-      "قُد الهجوم في جادات نيويورك بدرع الفايبرانيوم المرتد لتحرير الأحياء.",
-  },
-  {
-    chapter: 8,
-    heroId: "black_panther",
-    chapterName: "فصل بلاك بانثر: حماية سفارة نيويورك",
-    defaultMap: "newyork",
-    bossName: "كيل مونغر المدرع",
-    bossBriefing:
-      "دافع عن قطاع واكاندا الدبلوماسي في قلب نيويورك وامتص طاقة الغزاة.",
-  },
-  {
-    chapter: 9,
-    heroId: "doctor_strange",
-    chapterName: "فصل دكتور سترينج: معبد سانكتوم نيويورك",
-    defaultMap: "newyork",
-    bossName: "سيد الظلام كايسيليوس",
-    bossBriefing:
-      "حلّق فوق شوارع غرينتش فيليدج في نيويورك وأغلق بوابات الظلام بتعاويذ الماندالا.",
-  },
-  {
-    chapter: 10,
-    heroId: "black_widow",
-    chapterName: "فصل بلاك ويدو: عملية وول ستريت السرية",
-    defaultMap: "newyork",
-    bossName: "تاسك ماستر التكتيكي",
-    bossBriefing:
-      "أحبط اختراق أحياء المال في نيويورك بالمسدسات والصعقات الكهربائية.",
-  },
-  {
-    chapter: 11,
-    heroId: "scarlet_witch",
-    chapterName: "فصل سكارليت ويتش: عاصفة الجادة الخامسة",
-    defaultMap: "newyork",
-    bossName: "أولترون برايم",
-    bossBriefing:
-      "حلّق بطاقة الفوضى فوق تقاطعات نيويورك وارفع الغزاة في الهواء ثم اسحقهم.",
-  },
-  {
-    chapter: 12,
-    heroId: "hawkeye",
-    chapterName: "فصل هوك آي: المعركة الكبرى في نيويورك",
-    defaultMap: "newyork",
-    bossName: "ثانوس غازي المجرات",
-    bossBriefing:
-      "الوقفة الأخيرة لجميع الأبطال في قلب مدينة نيويورك ضد جيش ثانوس الكامل!",
+      "المواجهة الختامية بتكاتف الـ 12 بطلاً! أغلق نواة المفاعل، اهزم ثانوس، وانجُ بالمدينة من الانهيار.",
   },
 ];
 
@@ -778,66 +765,173 @@ export type MissionPattern =
   | "warlord_gauntlet"
   | "boss_titan";
 
-const MISSION_TEMPLATES: {
-  pattern: MissionPattern;
-  titlePrefix: string;
-  briefing: string;
-}[] = [
-  {
-    pattern: "shrines_minotaur",
-    titlePrefix: "تدمير مولدات الطاقة",
-    briefing: "حطّم مولدات العدو المضيئة بين المباني ثم اهزم قائد الآليات.",
+const CHAPTER_MISSION_FLAVOR: Record<
+  number,
+  { titlePrefixes: string[]; briefings: string[]; squadNotes: string[] }
+> = {
+  1: {
+    titlePrefixes: [
+      "رصد التشويش الأولي",
+      "تأمين بوابة المقر",
+      "انتشار طليعة الفرق",
+      "تفكيك أجهزة البث",
+      "كشف نقاط الخطر",
+    ],
+    briefings: [
+      "تأمين محيط مقر الأفنجرز وقطع أولى إشارات التشويش الموجهة ضد شبكة الدفاع.",
+      "انتشار سريع للبطل لتحديد نقاط الخطر بين ناطحات مانهاتن قبل اتساع الهجوم.",
+      "إنقاذ فريق الاستطلاع الميداني وتأمين إحداثيات مراكز الإشارة.",
+      "فتح طوق الحصار عن ساحة المقر وإسقاط وحدات الاستطلاع المعادية.",
+      "ضرب مراكز التشويش المحمية بالمدفعية قبل اكتمال الموجة الأولى.",
+    ],
+    squadNotes: [
+      "إسناد جوي من أيرون مان وسوبرمان أثناء مسح سبايدرمان للنطاق.",
+      "تنسيق دفاعي بين كابتن أمريكا وهالك لتثبيت محيط المقر.",
+      "رصد الكمائن بواسطة باتمان وبلاك ويدو وهوك آي في الأزقة المجاورة.",
+      "تغطية سحرية من دكتور سترينج وسكارليت ويتش وبلاك بانثر لمنع التشويش.",
+    ],
   },
-  {
-    pattern: "rescue_oracle",
-    titlePrefix: "إنقاذ عالم شيلد",
-    briefing: "انطلق عبر الشوارع لإنقاذ العالم المحاصر وحمايته من الغزاة.",
+  2: {
+    titlePrefixes: [
+      "تأمين مسار القافلة",
+      "فتح الممر المغلق",
+      "تبادل الدعم اللوجستي",
+      "حراسة شحنة الطاقة",
+      "كسر كمين الطريق",
+    ],
+    briefings: [
+      "حماية قوافل الإمداد اللوجستي وفتح الممرات الرئيسية المغلقة أمام تعزيزات الأبطال.",
+      "إزالة الحواجز المعادية وتأمين وصول الإمدادات الطبية والطاقة إلى الخطوط الأمامية.",
+      "مرافقة خبير الإمدادات عبر الشوارع المقطوعة وتصفية الكمائن الجانبية.",
+      "كسر تشكيلات الدروع التي تغلق تقاطع خطوط الإمداد الحيوية.",
+      "مواجهة وحدات الحصار الثقيلة التي تستهدف تدمير قافلة الدعم.",
+    ],
+    squadNotes: [
+      "تبادل دعم لوجستي مباشر بين كابتن أمريكا وأيرون مان لإمداد القافلة.",
+      "فتح الطريق بالقوة الغاشمة من هالك وسوبرمان وثور على الجبهة.",
+      "تأمين الأجنحة بخطاف باتمان وسهام هوك آي ومخالب بلاك بانثر.",
+      "نقل الإمدادات الحرجة بتغطية سريعة من سبايدرمان وبلاك ويدو وسترينج وواندا.",
+    ],
   },
-  {
-    pattern: "ambush_wave",
-    titlePrefix: "صد موجات الغزو",
-    briefing: "تصدَّ لوحدات الهجوم السريعة وطائرات البلازما المتلاحقة.",
+  3: {
+    titlePrefixes: [
+      "ربط برج الإشارة",
+      "تطهير أرصفة الميناء",
+      "تشغيل قناة الطوارئ",
+      "فك تشفير التردد",
+      "حماية محطة البث",
+    ],
+    briefings: [
+      "استعادة الاتصالات المقطوعة بين الموانئ والأبراج وتشغيل قنوات الطوارئ الفورية.",
+      "تأمين أسطح وأبراج الاتصالات من فرق التخريب وإعادة ربط الشبكة.",
+      "إنقاذ مهندس الاتصالات في الميناء وتأمين بيانات الترددات المفقودة.",
+      "كشف إشارات العدو الخفية وتدمير بوابات الإنزال حول أبراج البث.",
+      "تطهير محطات التقوية تحت القصف الجوي لتثبيت إشارة النجدة.",
+    ],
+    squadNotes: [
+      "تسلق الأبراج وربط الهوائيات عبر سبايدرمان وباتمان وهوك آي.",
+      "إمداد المحولات بطاقة الرعد والمفاعل من ثور وأيرون مان.",
+      "حماية أرصفة الميناء بواسطة سوبرمان وهالك وكابتن أمريكا وبلاك بانثر.",
+      "تتبع الموجات وكشف الإشارات عبر دكتور سترينج وسكارليت ويتش وبلاك ويدو.",
+    ],
   },
-  {
-    pattern: "gates_ally",
-    titlePrefix: "تدمير بوابات الإنزال",
-    briefing: "قاتل بجانب عميل شيلد وحطّم بوابات الغزو قبل وصول التعزيزات.",
+  4: {
+    titlePrefixes: [
+      "طوق منطقة الإخلاء",
+      "احتواء موجة الفوضى",
+      "إنقاذ الضاحية المحاصرة",
+      "إغلاق ثغرة التمدد",
+      "دفاع الجبهة الشمالية",
+    ],
+    briefings: [
+      "مواجهة الفوضى المتصاعدة في الضواحي المنهارة ومنع توسعها نحو وسط المدينة.",
+      "احتواء موجات الغزاة المتتالية وحماية مناطق الإخلاء المليئة بالمدنيين.",
+      "إجلاء المحاصرين من الأحياء المتضررة تحت غطاء دفاعي مشترك.",
+      "كسر صفوف المهاجمين ومنعهم من اختراق محيط منطقة الإخلاء الآمنة.",
+      "القضاء على قادة موجات الفوضى لإعادة الاستقرار إلى الضواحي.",
+    ],
+    squadNotes: [
+      "جدار دفاعي أمامي من هالك وسوبرمان وثور لصد الموجات العاتية.",
+      "درع حماية سحري وتكتيكي حول مناطق الإخلاء بقيادة سترينج وواندا وكابتن أمريكا.",
+      "انتشال العالقين بسرعة فائقة من سبايدرمان وبلاك ويدو وأيرون مان.",
+      "تصفية المتسللين في الضواحي بواسطة باتمان وبلاك بانثر وهوك آي.",
+    ],
   },
-  {
-    pattern: "phalanx_break",
-    titlePrefix: "اختراق فرقة الدروع",
-    briefing: "اكسر تشكيلات الدروع التكتيكية باستخدام قدراتك الجوية والخاصة.",
+  5: {
+    titlePrefixes: [
+      "اختراق الجدار الرقمي",
+      "تتبع مصدر الاختراق",
+      "استخراج مفتاح التشفير",
+      "تجاوز كمين الليزر",
+      "كسر الطبقة الدفاعية",
+    ],
+    briefings: [
+      "تعقّب مصدر الاختراق داخل شبكة القبو الرقمي وكسر الطبقات الدفاعية المحيطة به.",
+      "تجاوز الكمائن الأمنية والوصول إلى خوادم مفاتيح التشفير المركزية.",
+      "إنقاذ محلل الشيفرات واسترداد مفاتيح التشفير من وحدات الحراسة الآلية.",
+      "تفكيك منظومات الحماية المتدرجة وإسقاط فرق الحراسة المصفحة.",
+      "اختراق الممر الأخير قبل إعادة ضبط مفاتيح القبو الرقمي.",
+    ],
+    squadNotes: [
+      "فك الشيفرات واقتحام المنظومة عبر بلاك ويدو وباتمان وأيرون مان.",
+      "تعطيل الكمائن السحرية والرقمية بدعم دكتور سترينج وهوك آي وبلاك بانثر.",
+      "كسر الدروع الرقمية بقوة سوبرمان وسكارليت ويتش وثور.",
+      "تأمين مؤخرة القبو ومنع تطويق الفريق بواسطة هالك وكاب وسبايدرمان.",
+    ],
   },
-  {
-    pattern: "meteor_altar",
-    titlePrefix: "تحت القصف الجوي",
-    briefing: "حطّم أبراج التشويش الأربع مع تفادي الصواريخ الساقطة من السماء.",
+  6: {
+    titlePrefixes: [
+      "تثبيت صمام النواة",
+      "تبريد قلب المفاعل",
+      "كبح الانهيار الحرج",
+      "فتح ممر النجاة",
+      "الوقفة الحاسمة للـ 12 بطلاً",
+    ],
+    briefings: [
+      "الاندفاع نحو قلب المفاعل لإغلاق النواة والنجاة من الانهيار الوشيك.",
+      "تثبيت وحدات التبريد وإسقاط حراس النواة وسط ارتفاع مستويات الطاقة.",
+      "حماية مهندسي الإغلاق داخل المفاعل وفتح ممرات النجاة الطارئة.",
+      "توجيه قوة الأبطال الـ 12 لكبح انفجار النواة ومنع انهيار المدينة.",
+      "تصفية النخبة المدرعة تمهيداً للمواجهة النهائية داخل قلب المفاعل.",
+    ],
+    squadNotes: [
+      "اتحاد الأبطال الـ 12 بالكامل: سترينج وواندا وثور يكبحون طاقة النواة.",
+      "أيرون مان وباتمان وبلاك ويدو وهوك آي وسبايدرمان يغلقون صمامات الإغلاق.",
+      "سوبرمان وهالك وكاب وبلاك بانثر يحمون ممرات النجاة حتى آخر ثانية.",
+      "هجوم مشترك من كل الأبطال الـ 12 لإنهاء الأزمة والنجاة من الانهيار!",
+    ],
   },
-  {
-    pattern: "warlord_gauntlet",
-    titlePrefix: "مواجهة وحدات النخبة",
-    briefing: "اقضِ على قادة الآليات الثقيلة والحراس المدرعين بالتعاون مع حليفك.",
-  },
-  {
-    pattern: "ambush_wave",
-    titlePrefix: "معركة قلب المدينة",
-    briefing: "قتال واسع النطاق في التقاطع الرئيسي ضد فرق المشاة والوحوش الآلية.",
-  },
-  {
-    pattern: "shrines_minotaur",
-    titlePrefix: "تعطيل خطوط الإمداد",
-    briefing: "دمّر محطات الشحن المركزية لإضعاف دفاعات زعيم الفصل.",
-  },
-  {
-    pattern: "boss_titan",
-    titlePrefix: "معركة الزعيم النهائي",
-    briefing: "اقضِ على الحرس المدرع ثم واجه زعيم الفصل في معركة حاسمة.",
-  },
+};
+
+const PATTERN_CYCLE: MissionPattern[] = [
+  "shrines_minotaur",
+  "ambush_wave",
+  "rescue_oracle",
+  "gates_ally",
+  "phalanx_break",
+  "meteor_altar",
+  "warlord_gauntlet",
+  "ambush_wave",
+  "shrines_minotaur",
+  "warlord_gauntlet",
+  "gates_ally",
+  "phalanx_break",
+  "rescue_oracle",
+  "meteor_altar",
+  "ambush_wave",
+  "shrines_minotaur",
+  "phalanx_break",
+  "warlord_gauntlet",
+  "meteor_altar",
+  "boss_titan",
 ];
 
 export interface MissionDef {
   id: number;
   chapter: number;
+  chapterName: string;
+  storyArc: string;
+  heroesLink: string;
   heroId: HeroId;
   title: string;
   subtitle: string;
@@ -849,21 +943,34 @@ export interface MissionDef {
 
 export const MISSIONS: MissionDef[] = Array.from({ length: 120 }, (_, idx) => {
   const id = idx + 1;
-  const chIdx = Math.floor(idx / 10);
-  const subIdx = idx % 10;
+  const chIdx = Math.floor(idx / 20);
+  const subIdx = idx % 20;
   const chapter = CHAPTERS[chIdx];
-  const tpl = MISSION_TEMPLATES[subIdx];
-  const isBoss = subIdx === 9;
-  const hero = HEROES[chapter.heroId];
+  const flavor = CHAPTER_MISSION_FLAVOR[chapter.chapter];
+  const pattern = PATTERN_CYCLE[subIdx];
+  const isBoss = subIdx === 19;
+  const assignedHeroId = isBoss
+    ? chapter.heroId
+    : chapter.squadHeroIds[subIdx % chapter.squadHeroIds.length];
+  const hero = HEROES[assignedHeroId];
+  const titleBase = flavor.titlePrefixes[subIdx % flavor.titlePrefixes.length];
+  const squadNote = flavor.squadNotes[subIdx % flavor.squadNotes.length];
+  const missionBriefing = isBoss
+    ? chapter.bossBriefing
+    : `${flavor.briefings[subIdx % flavor.briefings.length]} (${squadNote})`;
+
   return {
     id,
     chapter: chapter.chapter,
-    heroId: chapter.heroId,
-    title: isBoss ? chapter.bossName : `${tpl.titlePrefix} (${id})`,
-    subtitle: `${hero.name} · الفصل ${chapter.chapter} — مهمة ${subIdx + 1}/10`,
-    briefing: isBoss ? chapter.bossBriefing : tpl.briefing,
+    chapterName: chapter.chapterName,
+    storyArc: chapter.storyArc,
+    heroesLink: isBoss ? chapter.heroesRole : squadNote,
+    heroId: assignedHeroId,
+    title: isBoss ? chapter.bossName : `${titleBase} (${id})`,
+    subtitle: `الفصل ${chapter.chapter}: ${chapter.chapterName} · مهمة ${subIdx + 1}/20 · ${hero.name}`,
+    briefing: missionBriefing,
     defaultMap: chapter.defaultMap,
-    pattern: tpl.pattern,
+    pattern,
     isBossMission: isBoss,
   };
 });
@@ -947,10 +1054,15 @@ export interface HudState {
   mapTheme: MapTheme;
   missionId: number;
   totalMissions: number;
+  chapterNumber?: number;
+  chapterName?: string;
+  storyArc?: string;
   missionTitle: string;
   objectiveText: string;
   objectiveCurrent: number;
   objectiveTarget: number;
+  missionElapsed?: number;
+  missionTimeLimit?: number;
   score: number;
   highScore: number;
   kills: number;
@@ -981,19 +1093,24 @@ export interface HudState {
 }
 
 export const INITIAL_HUD: HudState = {
-  hp: 138,
-  maxHp: 138,
+  hp: 148,
+  maxHp: 148,
   rage: 35,
   maxRage: 100,
   rageActive: false,
-  heroId: "spiderman",
+  heroId: "ironman",
   mapTheme: "newyork",
   missionId: 1,
   totalMissions: 120,
-  missionTitle: "تدمير مولدات الطاقة (1)",
+  chapterNumber: 1,
+  chapterName: "الاستنفار",
+  storyArc: "تأمين المقر وقطع التشويش الأولي",
+  missionTitle: "رصد التشويش الأولي (1)",
   objectiveText: "",
   objectiveCurrent: 0,
   objectiveTarget: 3,
+  missionElapsed: 0,
+  missionTimeLimit: 180,
   score: 0,
   highScore: 0,
   kills: 0,
@@ -1030,13 +1147,67 @@ export interface SectorDef {
 }
 
 export const SECTORS: SectorDef[] = [
-  { name: "تايمز سكوير", x: 0, z: 0 },
-  { name: "برج الأفنجرز · مانهاتن", x: 0, z: -176 },
-  { name: "حديقة سنترال بارك الكبرى", x: -176, z: -176 },
-  { name: "جادة وول ستريت والمال", x: 176, z: 0 },
-  { name: "ميناء مانهاتن والجسور", x: 264, z: 176 },
-  { name: "سانكتوم سانكتوروم · غرينتش", x: -176, z: 176 },
+  { name: "مقر الأفنجرز وتايمز سكوير", x: 0, z: -176 },
+  { name: "خطوط الإمداد · وول ستريت", x: 176, z: 0 },
+  { name: "الموانئ وأبراج الاتصالات", x: 264, z: 176 },
+  { name: "الضواحي الشمالية وسنترال بارك", x: -176, z: -176 },
+  { name: "القبو الرقمي · سانكتوم", x: -176, z: 176 },
+  { name: "قلب المفاعل المركزي · تايمز سكوير", x: 0, z: 0 },
 ];
+
+export const LOCOMOTION_BADGES: Record<LocomotionType, string> = {
+  web_swing: "تأرجح وتسلق",
+  fly: "طيران حر",
+  bat_glide: "خطاف وتحليق",
+  super_leap: "قفز خارق",
+  agile: "رشاقة قتالية",
+};
+
+export function formatMissionCode(id: number): string {
+  const clamped = Math.max(1, Math.min(120, Math.round(id)));
+  return `${String(clamped).padStart(3, "0")}/120`;
+}
+
+const MISSION_STARS_KEY = "avengers3d_mission_stars_v1";
+const CHAMPION_HERO_KEY = "avengers3d_series_champion_v1";
+
+export function loadMissionStars(): Record<number, number> {
+  try {
+    const raw = localStorage.getItem(MISSION_STARS_KEY);
+    return raw ? (JSON.parse(raw) as Record<number, number>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveMissionStar(missionId: number, stars: number): Record<number, number> {
+  const cur = loadMissionStars();
+  const clamped = Math.max(1, Math.min(3, stars));
+  cur[missionId] = Math.max(cur[missionId] || 0, clamped);
+  try {
+    localStorage.setItem(MISSION_STARS_KEY, JSON.stringify(cur));
+  } catch {
+    // ignore storage errors
+  }
+  return cur;
+}
+
+export function loadSeriesChampionHero(): HeroId | null {
+  try {
+    const val = localStorage.getItem(CHAMPION_HERO_KEY);
+    return val && val in HEROES ? (val as HeroId) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveSeriesChampionHero(heroId: HeroId): void {
+  try {
+    localStorage.setItem(CHAMPION_HERO_KEY, heroId);
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export type GraphicsQuality = "auto" | "balanced" | "high";
 export type TouchMoveStyle = "joystick" | "dpad" | "both";

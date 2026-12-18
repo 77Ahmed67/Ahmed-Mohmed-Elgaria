@@ -18,6 +18,7 @@ import {
   EnemyKind,
 } from "./models";
 import {
+  CHAPTERS,
   ComboRank,
   Difficulty,
   GameState,
@@ -35,6 +36,7 @@ import {
 } from "./types";
 import {
   BuildingCollider,
+  BuildingInterior,
   buildWorldEnvironment,
   WorldEnvironment,
 } from "./world";
@@ -194,10 +196,17 @@ export class AvengersGameEngine {
 
   private gameState: GameState = "TITLE_MENU";
   private difficulty: Difficulty = "spartan";
-  private currentHeroId: HeroId = "spiderman";
+  private currentHeroId: HeroId = "ironman";
   private currentMapTheme: MapTheme = "newyork";
   private currentMissionId = 1;
   private currentMission: MissionDef = MISSIONS[0];
+  private hitStopTimer = 0;
+  private missionElapsed = 0;
+  private missionTimeLimit = 180;
+  private previewZoomTimer = 0;
+  private cutsceneMode: "none" | "chapter" | "finale" = "none";
+  private cutsceneSquadGroup = new THREE.Group();
+  private cutsceneSquadRigs: CharacterRig[] = [];
 
   // Player Physics & Combat State
   private px = 0;
@@ -295,8 +304,10 @@ export class AvengersGameEngine {
   private objectiveTarget = 3;
   private objectiveText = "";
   private meteorTimer = 0;
+  private pendingMeteors: { x: number; z: number; timer: number }[] = [];
   private bannerText: string | null = null;
   private bannerTimer = 0;
+  private currentInteriorName: string | null = null;
 
   // Open-world Roaming Portal (between cleared zones)
   private isRoaming = false;
@@ -372,7 +383,7 @@ export class AvengersGameEngine {
     this.renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.86;
+    this.renderer.toneMappingExposure = 1.04;
     this.renderer.shadowMap.enabled = !isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.innerHTML = "";
@@ -380,7 +391,7 @@ export class AvengersGameEngine {
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.36;
+    this.scene.environmentIntensity = 0.62;
     pmrem.dispose();
 
     this.hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x0f172a, 0.48);
@@ -421,7 +432,7 @@ export class AvengersGameEngine {
     this.playerShadowDisc.position.set(this.px, 0.03, this.pz);
     this.scene.add(this.playerShadowDisc);
 
-    this.scene.add(this.worldContainer, this.entitiesContainer, this.vfxContainer);
+    this.scene.add(this.worldContainer, this.entitiesContainer, this.vfxContainer, this.cutsceneSquadGroup);
 
     this.loadWorld(this.currentMapTheme);
     this.spawnPlayer(this.currentHeroId);
@@ -431,7 +442,7 @@ export class AvengersGameEngine {
       this.composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
       this.composer.setSize(w, h);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
-      this.bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.14, 0.26, 0.98);
+      this.bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.18, 0.32, 0.94);
       this.composer.addPass(this.bloomPass);
       this.composer.addPass(new OutputPass());
     }
@@ -687,7 +698,7 @@ export class AvengersGameEngine {
         const pos = -400 + ((i * 67) % 800);
         const x = axis === "z" ? avenue + sideOffset : pos;
         const z = axis === "z" ? pos : avenue + sideOffset;
-        pedRig.group.position.set(x, 0, z);
+        pedRig.group.position.set(x, this.getStreetGroundY(x, z), z);
         this.worldContainer.add(pedRig.group);
         this.pedestrianList.push({
           rig: pedRig,
@@ -701,6 +712,12 @@ export class AvengersGameEngine {
         });
       }
     }
+  }
+
+  private getStreetGroundY(x: number, z: number): number {
+    const onRoadX = Math.abs(Math.round(x / 44) * 44 - x) < 7.08;
+    const onRoadZ = Math.abs(Math.round(z / 44) * 44 - z) < 7.08;
+    return !onRoadX && !onRoadZ ? 0.28 : 0.05;
   }
 
   private spawnPlayer(heroId: HeroId) {
@@ -775,17 +792,113 @@ export class AvengersGameEngine {
     this.startMission(this.currentMissionId || 1, true);
   }
 
+  public triggerHeroSelectZoom() {
+    this.previewZoomTimer = 0.36;
+  }
+
+  private addShake(amount: number) {
+    this.screenShake = Math.min(0.24, Math.max(this.screenShake, amount));
+  }
+
+  public startChapterCutscene(completedChapter: number) {
+    this.cutsceneMode = "chapter";
+    this.cutsceneSquadGroup.clear();
+    this.cutsceneSquadRigs = [];
+
+    const ch = CHAPTERS[Math.max(0, Math.min(CHAPTERS.length - 1, completedChapter - 1))];
+    const partnerIds = ch.squadHeroIds.filter((id) => id !== this.currentHeroId).slice(0, 5);
+    const groundY = this.worldEnv ? this.worldEnv.groundHeightAt(this.px, this.pz) : 0;
+    partnerIds.forEach((hid, idx) => {
+      const rig = buildHeroRig(hid);
+      const angle = ((idx - 2) * 0.48) + this.pRotY + Math.PI;
+      const dist = 3.6 + Math.abs(idx - 2) * 0.85;
+      const hx = this.px + Math.sin(angle) * dist;
+      const hz = this.pz + Math.cos(angle) * dist;
+      const hy = this.worldEnv ? this.worldEnv.groundHeightAt(hx, hz) : groundY;
+      rig.group.position.set(hx, hy, hz);
+      rig.group.rotation.y = this.pRotY;
+      this.cutsceneSquadGroup.add(rig.group);
+      this.cutsceneSquadRigs.push(rig);
+    });
+
+    const restoreRatio = Math.min(1, completedChapter / 6);
+    const dusk = new THREE.Color(0x0f172a);
+    const clearedSky = new THREE.Color(0x0e7490).lerp(new THREE.Color(0x10b981), restoreRatio * 0.55);
+    const blendedBg = dusk.clone().lerp(clearedSky, 0.35 + restoreRatio * 0.45);
+    this.scene.background = blendedBg;
+    this.scene.fog = new THREE.FogExp2(blendedBg.getHex(), 0.00068);
+    this.hemiLight.color.setHex(0xa7f3d0).lerp(new THREE.Color(0xbae6fd), 1 - restoreRatio);
+    this.keyLight.intensity = 1.35 + restoreRatio * 0.35;
+    this.rimLight.color.setHex(0x34d399);
+    this.rimLight.intensity = 0.55;
+  }
+
+  public endChapterCutscene() {
+    this.cutsceneMode = "none";
+    this.cutsceneSquadGroup.clear();
+    this.cutsceneSquadRigs = [];
+    if (this.worldEnv) {
+      this.scene.background = new THREE.Color(this.worldEnv.bgColor);
+      this.scene.fog = new THREE.FogExp2(this.worldEnv.fogColor, this.worldEnv.fogDensity);
+      this.hemiLight.color.setHex(this.worldEnv.hemiSky);
+      this.hemiLight.groundColor.setHex(this.worldEnv.hemiGround);
+      this.hemiLight.intensity = this.worldEnv.hemiIntensity;
+      this.keyLight.color.setHex(this.worldEnv.keyColor);
+      this.keyLight.intensity = this.worldEnv.keyIntensity;
+      this.rimLight.color.setHex(this.worldEnv.rimColor);
+      this.rimLight.intensity = this.worldEnv.rimIntensity;
+    }
+  }
+
+  public applyGreenRestorationLighting() {
+    this.cutsceneMode = "finale";
+    this.cutsceneSquadGroup.clear();
+    this.cutsceneSquadRigs = [];
+
+    const ch = CHAPTERS[CHAPTERS.length - 1];
+    const allyIds = ch.squadHeroIds.filter((id) => id !== this.currentHeroId).slice(0, 11);
+    allyIds.forEach((hid, idx) => {
+      const rig = buildHeroRig(hid);
+      const row = Math.floor(idx / 6);
+      const col = (idx % 6) - 2.5;
+      const sideAngle = this.pRotY + Math.PI + col * 0.36;
+      const dist = 4.2 + row * 2.4;
+      const hx = this.px + Math.sin(sideAngle) * dist;
+      const hz = this.pz + Math.cos(sideAngle) * dist;
+      const hy = this.worldEnv ? this.worldEnv.groundHeightAt(hx, hz) : 0;
+      rig.group.position.set(hx, hy, hz);
+      rig.group.rotation.y = this.pRotY;
+      this.cutsceneSquadGroup.add(rig.group);
+      this.cutsceneSquadRigs.push(rig);
+    });
+
+    this.scene.background = new THREE.Color(0x064e3b);
+    this.scene.fog = new THREE.FogExp2(0x10b981, 0.00055);
+    this.hemiLight.color.setHex(0x6ee7b7);
+    this.hemiLight.groundColor.setHex(0x064e3b);
+    this.hemiLight.intensity = 0.85;
+    this.keyLight.color.setHex(0xd1fae5);
+    this.keyLight.intensity = 1.65;
+    this.rimLight.color.setHex(0x34d399);
+    this.rimLight.intensity = 0.9;
+  }
+
   public startMission(missionId: number, resetPos = false) {
+    this.endChapterCutscene();
+    this.hitStopTimer = 0;
+    this.missionElapsed = 0;
     const clamped = Math.max(1, Math.min(120, missionId));
     this.currentMissionId = clamped;
     this.currentMission = MISSIONS[clamped - 1];
+    this.missionTimeLimit = this.currentMission.isBossMission ? 240 : 180;
     this.clearMissionEntities();
 
     const sector = SECTORS[(this.currentMission.chapter - 1) % SECTORS.length];
     if (resetPos || this.isRoaming) {
-      this.px = sector.x;
-      this.pz = sector.z - 16;
-      this.py = 0;
+      const safeStart = this.resolvePointOutsideBuildings(sector.x, 0, sector.z - 16, 0.85);
+      this.px = safeStart.x;
+      this.pz = safeStart.z;
+      this.py = this.worldEnv ? this.worldEnv.groundHeightAt(this.px, this.pz) : 0;
       this.pvx = 0;
       this.pvy = 0;
       this.pvz = 0;
@@ -794,6 +907,7 @@ export class AvengersGameEngine {
       this.isFlying = false;
       this.isSwinging = false;
       this.onGround = true;
+      this.currentInteriorName = null;
     }
 
     this.isRoaming = false;
@@ -812,7 +926,10 @@ export class AvengersGameEngine {
 
     this.setupMissionEntities(sector.x, sector.z);
     this.setState("PLAYING");
-    this.showBanner(`المهمة ${this.currentMission.id}: ${this.currentMission.title}`, 3.5);
+    this.showBanner(
+      `الفصل ${this.currentMission.chapter} (${this.currentMission.chapterName}) — ${this.currentMission.title}`,
+      3.8
+    );
     this.emitHud();
   }
 
@@ -832,13 +949,73 @@ export class AvengersGameEngine {
     this.orbs = [];
     this.projectiles = [];
     this.vfx = [];
+    this.pendingMeteors = [];
+    this.meteorTimer = 0;
+    this.wallClimbing = false;
+    this.parryActiveTimer = 0;
+    this.defensePulseTimer = 0;
+    this.defenseHeld = false;
+    this.releaseWebSwing();
+  }
+
+  private resolvePointOutsideBuildings(
+    x: number,
+    y: number,
+    z: number,
+    radius: number
+  ): { x: number; z: number } {
+    if (!this.worldEnv) return { x, z };
+    let rx = x;
+    let rz = z;
+    for (let pass = 0; pass < 2; pass++) {
+      for (const b of this.worldEnv.buildings) {
+        const bMinY = b.minY ?? 0;
+        if (y >= b.height - 0.35 || y + 1.75 <= bMinY) continue;
+        if (rx > b.minX - radius && rx < b.maxX + radius && rz > b.minZ - radius && rz < b.maxZ + radius) {
+          const dLeft = Math.abs(rx - (b.minX - radius));
+          const dRight = Math.abs(b.maxX + radius - rx);
+          const dTop = Math.abs(rz - (b.minZ - radius));
+          const dBot = Math.abs(b.maxZ + radius - rz);
+          const m = Math.min(dLeft, dRight, dTop, dBot);
+          if (m === dLeft) rx = b.minX - radius;
+          else if (m === dRight) rx = b.maxX + radius;
+          else if (m === dTop) rz = b.minZ - radius;
+          else rz = b.maxZ + radius;
+        }
+      }
+      if (y < 4.5) {
+        for (const p of this.worldEnv.pillars) {
+          const dxP = rx - p.x;
+          const dzP = rz - p.z;
+          const minR = p.r + radius;
+          const dSq = dxP * dxP + dzP * dzP;
+          if (dSq > 0.0001 && dSq < minR * minR) {
+            const dP = Math.sqrt(dSq);
+            rx = p.x + (dxP / dP) * minR;
+            rz = p.z + (dzP / dP) * minR;
+          }
+        }
+      }
+    }
+    return {
+      x: THREE.MathUtils.clamp(rx, -545, 650),
+      z: THREE.MathUtils.clamp(rz, -530, 495),
+    };
   }
 
   private findSafeSpot(cx: number, cz: number, radius: number, angle: number): { x: number; z: number } {
     let x = cx + Math.cos(angle) * radius;
     let z = cz + Math.sin(angle) * radius;
     if (this.worldEnv) {
+      for (const intr of this.worldEnv.interiors) {
+        if (x > intr.minX - 2 && x < intr.maxX + 2 && z > intr.minZ - 2 && z < intr.maxZ + 2) {
+          x = cx + (x - cx) * 0.35;
+          z = cz + (z - cz) * 0.35;
+        }
+      }
       for (const b of this.worldEnv.buildings) {
+        const bMinY = b.minY ?? 0;
+        if (bMinY > 2.2) continue;
         if (x > b.minX - 2 && x < b.maxX + 2 && z > b.minZ - 2 && z < b.maxZ + 2) {
           x = cx + (x - cx) * 0.45;
           z = cz + (z - cz) * 0.45;
@@ -868,14 +1045,77 @@ export class AvengersGameEngine {
       this.urns.push({ kind, mesh, x: spot.x, z: spot.z, active: true });
     }
 
+    const chapterActionObjs: Record<number, {
+      shrine: string;
+      meteor: string;
+      rescue: string;
+      gates: string;
+      phalanx: string;
+      warlord: string;
+      ambush: string;
+    }> = {
+      1: {
+        shrine: "دمّر أجهزة التشويش وأمّن محيط المقر",
+        meteor: "عطّل أبراج التشويش تحت القصف الأولي",
+        rescue: "أنقذ كشّاف الفريق وحدّد نقاط الخطر",
+        gates: "أغلق بوابات التسلل حول برج الأفنجرز",
+        phalanx: "اكسر طوق الحصار الأمامي للمقر (6 وحدات)",
+        warlord: "اسحق وحدات النخبة المهددة للمقر",
+        ambush: "صدّ موجات التشويش الأولى بالتنسيق مع الأبطال",
+      },
+      2: {
+        shrine: "دمّر حواجز الإغلاق وافتح مسار القوافل",
+        meteor: "احمِ شحنة الإمدادات تحت القصف الجوي",
+        rescue: "أنقذ مسؤول الإمداد اللوجستي وأمّن القافلة",
+        gates: "افتح ممرات الإمداد الثلاث مع فريق الدعم",
+        phalanx: "حطّم فرقة الدروع التي تغلق الطريق الرئيسي",
+        warlord: "اقضِ على قاذفات الحصار على خط الإمداد",
+        ambush: "تصدَّ لكمائن الطريق وحافظ على خطوط الإمداد",
+      },
+      3: {
+        shrine: "فعّل أبراج الإشارة وشغّل قنوات الطوارئ",
+        meteor: "حافظ على ربط الأبراج وسط القصف الجوي",
+        rescue: "أنقذ مهندس الاتصالات في ميناء مانهاتن",
+        gates: "دمّر مشوّشات الإشارة عند الموانئ والأبراج",
+        phalanx: "طهر سطح البرج من فرقة الدروع التكتيكية",
+        warlord: "اهزم حراس محطة البث المركزية",
+        ambush: "احمِ أرصفة الميناء حتى تستقر قنوات الطوارئ",
+      },
+      4: {
+        shrine: "أغلق بؤر الفوضى وامنع تمدد الانهيار",
+        meteor: "صُدّ القصف الجوي فوق منطقة الإخلاء",
+        rescue: "أجلِ المحاصرين في الضواحي المنهارة",
+        gates: "حطّم بوابات الغزو المهددة لمناطق الإخلاء",
+        phalanx: "احتوِ فرقة الاقتحام عند حزام الضاحية",
+        warlord: "اهزم قادة موجات الفوضى الثقيلة",
+        ambush: "احتوِ الموجات المتلاحقة واحمِ منطقة الإخلاء",
+      },
+      5: {
+        shrine: "اخترق عقد الحماية واستخرج مفاتيح التشفير",
+        meteor: "تجاوز كمائن القبو الرقمي تحت القصف",
+        rescue: "أنقذ محلل الشيفرات واسترجع بيانات الاختراق",
+        gates: "كسر طبقات الجدار الرقمي مع عميل الاختراق",
+        phalanx: "اخترق فرقة الحراسة الرقمية المصفحة",
+        warlord: "أسقط الحراس المدرعين في ممر القبو",
+        ambush: "تصدَّ لكمائن القبو الرقمي المتلاحقة",
+      },
+      6: {
+        shrine: "ثبّت صمامات النواة واكبح ارتفاع الطاقة",
+        meteor: "امنع انهيار المفاعل وسط القصف العنيف",
+        rescue: "أجلِ مهندس الإغلاق داخل قلب المفاعل",
+        gates: "عطّل مسرّعات الانفجار حول نواة المفاعل",
+        phalanx: "اكسر حرس النواة المدرع لفتح ممر النجاة",
+        warlord: "اهزم نخبة الحرس داخل قلب المفاعل",
+        ambush: "تصدَّ لموجات الانهيار باتحاد الأبطال الـ 12",
+      },
+    };
+    const chObj = chapterActionObjs[m.chapter] || chapterActionObjs[1];
+
     if (m.pattern === "shrines_minotaur" || m.pattern === "meteor_altar") {
       const count = m.pattern === "meteor_altar" ? 4 : 3;
       const kind = m.pattern === "meteor_altar" ? "altar" : "shrine";
       this.objectiveTarget = count;
-      this.objectiveText =
-        m.pattern === "meteor_altar"
-          ? "دمّر أبراج التشويش مع تفادي القصف الجوي"
-          : "دمّر مولدات الطاقة المعادية";
+      this.objectiveText = m.pattern === "meteor_altar" ? chObj.meteor : chObj.shrine;
 
       for (let i = 0; i < count; i++) {
         const spot = this.findSafeSpot(cx, cz, 24, (i / count) * Math.PI * 2);
@@ -892,7 +1132,7 @@ export class AvengersGameEngine {
           radius: 1.8,
         });
       }
-      this.spawnWaveEnemies(cx, cz, 4 + Math.min(3, Math.floor(m.chapter / 3)), scale, false);
+      this.spawnWaveEnemies(cx, cz, 4 + Math.min(3, Math.floor(m.chapter / 2)), scale, false);
     } else if (m.pattern === "rescue_oracle") {
       const spot = this.findSafeSpot(cx, cz, 24, -Math.PI / 2);
       const allyRig = buildAllyRig("oracle");
@@ -910,7 +1150,7 @@ export class AvengersGameEngine {
         attackCooldown: 0,
       });
       this.objectiveTarget = 6;
-      this.objectiveText = "أنقذ عالم شيلد واهزم الغزاة المحيطين به";
+      this.objectiveText = chObj.rescue;
       this.spawnWaveEnemies(spot.x, spot.z, 6, scale, false);
     } else if (m.pattern === "gates_ally") {
       const allySpot = this.findSafeSpot(cx, cz, 8, 0.8);
@@ -930,7 +1170,7 @@ export class AvengersGameEngine {
       });
 
       this.objectiveTarget = 3;
-      this.objectiveText = "دمّر بوابات الإنزال الثلاث مع عميل شيلد";
+      this.objectiveText = chObj.gates;
       for (let i = 0; i < 3; i++) {
         const spot = this.findSafeSpot(cx, cz, 26, (i / 3) * Math.PI * 2 + 0.5);
         const mesh = buildTargetStructure("gate");
@@ -949,7 +1189,7 @@ export class AvengersGameEngine {
       this.spawnWaveEnemies(cx, cz, 5, scale, false);
     } else if (m.pattern === "phalanx_break") {
       this.objectiveTarget = 6;
-      this.objectiveText = "اكسر فرقة الدروع التكتيكية (6 وحدات)";
+      this.objectiveText = chObj.phalanx;
       for (let i = 0; i < 6; i++) {
         const spot = this.findSafeSpot(cx, cz, 19, (i / 6) * Math.PI * 2);
         this.spawnEnemy(i < 4 ? "shield" : "cultist", spot.x, spot.z, scale);
@@ -971,22 +1211,37 @@ export class AvengersGameEngine {
         attackCooldown: 0,
       });
       this.objectiveTarget = 6;
-      this.objectiveText = "اهزم وحدات النخبة والآليات الثقيلة";
+      this.objectiveText = chObj.warlord;
       for (let i = 0; i < 2; i++) {
         const s = this.findSafeSpot(cx, cz, 20, i * Math.PI);
         this.spawnEnemy("minotaur", s.x, s.z, scale);
       }
       this.spawnWaveEnemies(cx, cz, 4, scale, false);
     } else if (m.pattern === "boss_titan") {
+      const allySpot = this.findSafeSpot(cx, cz, 7, 1.1);
+      const allyRig = buildAllyRig("spartan_ally");
+      allyRig.group.position.set(allySpot.x, 0, allySpot.z);
+      this.entitiesContainer.add(allyRig.group);
+      this.allies.push({
+        role: "spartan_ally",
+        rig: allyRig,
+        x: allySpot.x,
+        z: allySpot.z,
+        rotY: 0,
+        hp: 420,
+        maxHp: 420,
+        rescued: true,
+        attackCooldown: 0,
+      });
       this.objectiveTarget = 4;
-      this.objectiveText = `اهزم الحرس ثم زعيم الفصل: ${m.title}`;
+      this.objectiveText = `اتحد مع الفريق واهزم زعيم الفصل: ${m.title}`;
       this.spawnWaveEnemies(cx, cz, 3, scale, false);
       const bossSpot = this.findSafeSpot(cx, cz, 26, -Math.PI / 2);
       this.spawnEnemy("titan", bossSpot.x, bossSpot.z, scale, true);
     } else {
       // ambush_wave
       this.objectiveTarget = 8;
-      this.objectiveText = "تصدَّ لموجات الغزو المتلاحقة";
+      this.objectiveText = chObj.ambush;
       this.spawnWaveEnemies(cx, cz, 4, scale, false);
     }
   }
@@ -1003,8 +1258,12 @@ export class AvengersGameEngine {
   }
 
   private spawnEnemy(kind: EnemyKind, x: number, z: number, scale: number, isBoss = false) {
+    const safe = this.resolvePointOutsideBuildings(x, 0, z, 1.1);
+    const sx = safe.x;
+    const sz = safe.z;
+    const spawnY = (this.worldEnv ? this.worldEnv.groundHeightAt(sx, sz) : 0) + (kind === "cultist" ? 0.6 : 0);
     const rig = buildEnemyRig(kind);
-    rig.group.position.set(x, 0, z);
+    rig.group.position.set(sx, spawnY, sz);
     this.entitiesContainer.add(rig.group);
 
     const baseHp =
@@ -1025,9 +1284,9 @@ export class AvengersGameEngine {
       id: this.nextEnemyId++,
       kind,
       rig,
-      x,
-      y: kind === "cultist" ? 0.6 : 0,
-      z,
+      x: sx,
+      y: spawnY,
+      z: sz,
       vx: 0,
       vy: 0,
       vz: 0,
@@ -1160,6 +1419,7 @@ export class AvengersGameEngine {
     const fz = Math.cos(this.pRotY);
 
     for (const b of this.worldEnv.buildings) {
+      if (b.height < 14) continue;
       const dx = b.cx - this.px;
       const dz = b.cz - this.pz;
       const dist = Math.hypot(dx, dz);
@@ -1212,6 +1472,7 @@ export class AvengersGameEngine {
     if (this.gameState !== "PLAYING" || this.dashCharges <= 0) return;
     this.dashCharges--;
     this.dashTimer = 0.22;
+    this.wallClimbing = false;
     const dirX = Math.sin(this.pRotY);
     const dirZ = Math.cos(this.pRotY);
     this.pvx = dirX * 32;
@@ -1272,7 +1533,8 @@ export class AvengersGameEngine {
     this.attackAnimTimer = 0.42;
     this.attackKind = "heavy";
     this.audio.playHeavySlam();
-    this.screenShake = Math.max(this.screenShake, 0.35);
+    this.addShake(0.14);
+    this.hitStopTimer = Math.max(this.hitStopTimer, 0.065);
 
     const hulkMissingHpMult =
       this.currentHeroId === "hulk" ? 1 + (1 - this.hp / Math.max(1, this.maxHp)) * 1.0 : 1;
@@ -1307,8 +1569,14 @@ export class AvengersGameEngine {
       if (this.enemies.length > 0) {
         const t = this.enemies[0];
         const ang = Math.atan2(t.x - this.px, t.z - this.pz);
-        this.px = t.x + Math.sin(ang) * 2.8;
-        this.pz = t.z + Math.cos(ang) * 2.8;
+        const safeTP = this.resolvePointOutsideBuildings(
+          t.x + Math.sin(ang) * 2.8,
+          this.py,
+          t.z + Math.cos(ang) * 2.8,
+          0.75
+        );
+        this.px = safeTP.x;
+        this.pz = safeTP.z;
         this.pRotY = ang + Math.PI;
       }
       this.spawnRingVfx(this.px, this.py + 0.5, this.pz, 0xfbbf24, reach * 1.45, 0.45);
@@ -1459,7 +1727,7 @@ export class AvengersGameEngine {
     this.attackAnimTimer = 0.5;
     this.attackKind = "signature";
     this.audio.playExplosion(1.1);
-    this.screenShake = Math.max(this.screenShake, 0.5);
+    this.addShake(0.18);
 
     const buffMult = (this.rageActiveTimer > 0 ? 1.45 : 1) * (this.heroBuffTimer > 0 ? 1.3 : 1);
     const dmg = def.baseDamage * 2.9 * this.damageMultiplier * buffMult;
@@ -1616,7 +1884,7 @@ export class AvengersGameEngine {
     this.attackAnimTimer = 0.55;
     this.attackKind = "signature";
     this.audio.playExplosion(1.25);
-    this.screenShake = Math.max(this.screenShake, 0.65);
+    this.addShake(0.2);
 
     const buffMult = (this.rageActiveTimer > 0 ? 1.45 : 1) * (this.heroBuffTimer > 0 ? 1.3 : 1);
     const dmg = def.baseDamage * 3.35 * this.damageMultiplier * buffMult;
@@ -1864,7 +2132,7 @@ export class AvengersGameEngine {
     this.rageActiveTimer = 10.0;
     this.hp = Math.min(this.maxHp, this.hp + Math.round(this.maxHp * 0.25));
     this.audio.playRageActivate();
-    this.screenShake = 0.65;
+    this.addShake(0.2);
     const color = parseInt(HEROES[this.currentHeroId].accentHex.replace("#", ""), 16);
     this.spawnRingVfx(this.px, this.py + 0.5, this.pz, color, 12, 0.65);
     this.showBanner(`${HEROES[this.currentHeroId].specialName} مفعّل!`, 2.4);
@@ -1881,10 +2149,17 @@ export class AvengersGameEngine {
 
     this.attackAnimTimer = 0.55;
     this.attackKind = "finisher";
-    this.px = target.x - Math.sin(this.pRotY) * 1.8;
-    this.pz = target.z - Math.cos(this.pRotY) * 1.8;
+    const safeFin = this.resolvePointOutsideBuildings(
+      target.x - Math.sin(this.pRotY) * 1.8,
+      this.py,
+      target.z - Math.cos(this.pRotY) * 1.8,
+      0.75
+    );
+    this.px = safeFin.x;
+    this.pz = safeFin.z;
     this.audio.playFinisherExecution();
-    this.screenShake = 0.7;
+    this.addShake(0.22);
+    this.hitStopTimer = Math.max(this.hitStopTimer, 0.075);
     this.spawnRingVfx(target.x, target.y + 1, target.z, 0xfacc15, 7, 0.45);
     this.damageEnemy(target, target.hp + 999, 14);
     this.hp = Math.min(this.maxHp, this.hp + 22);
@@ -1980,6 +2255,9 @@ export class AvengersGameEngine {
   }
 
   public returnToTitle() {
+    this.endChapterCutscene();
+    this.hitStopTimer = 0;
+    this.previewZoomTimer = 0;
     this.clearMissionEntities();
     this.isRoaming = false;
     this.nextZoneCoord = null;
@@ -2367,6 +2645,11 @@ export class AvengersGameEngine {
     this.rage = Math.min(this.maxRage, this.rage + (5.5 + passiveRageBonus) * this.rageGainMultiplier);
     this.audio.playFleshHit(dmg > 50);
 
+    if (rawDamage >= 45 || knockback >= 11 || e.isBoss) {
+      this.hitStopTimer = Math.max(this.hitStopTimer, 0.07);
+      this.addShake(e.isBoss ? 0.16 : 0.11);
+    }
+
     if (e.rig.hpBarGroup && e.rig.hpBarFill) {
       e.rig.hpBarGroup.visible = true;
       const ratio = Math.max(0, e.hp / e.maxHp);
@@ -2486,6 +2769,7 @@ export class AvengersGameEngine {
       this.saveHighScore();
       const isFinal = this.currentMissionId >= 120;
       if (isFinal) {
+        this.applyGreenRestorationLighting();
         this.setState("VICTORY");
       } else {
         this.setState("UPGRADE_SELECT");
@@ -2595,17 +2879,42 @@ export class AvengersGameEngine {
     this.updatePedestrians(dt);
 
     if (this.gameState === "TITLE_MENU") {
+      if (this.previewZoomTimer > 0) {
+        this.previewZoomTimer = Math.max(0, this.previewZoomTimer - dt);
+      }
       this.updateTitlePreviewCamera();
-    } else if (this.gameState === "PLAYING") {
-      this.updatePlayer(dt);
-      this.updateEnemies(dt);
-      this.updateAllies(dt);
-      this.updateProjectiles(dt);
-      this.updateOrbs(dt);
+    } else if (this.cutsceneMode !== "none") {
+      for (const sRig of this.cutsceneSquadRigs) {
+        this.applyBiomechanicsPose(sRig, 0, false, false, 0, "none");
+      }
+      if (this.playerRig) {
+        this.applyBiomechanicsPose(this.playerRig, 0, false, false, 0, "none");
+      }
+      const orbitAng = this.pRotY + this.animTime * 0.42;
+      const camDist = this.cutsceneMode === "finale" ? 9.5 : 7.2;
+      const targetX = this.px + Math.sin(orbitAng) * camDist;
+      const targetZ = this.pz + Math.cos(orbitAng) * camDist;
+      const targetY = this.py + (this.cutsceneMode === "finale" ? 3.4 : 2.6);
+      this.camera.position.lerp(new THREE.Vector3(targetX, targetY, targetZ), Math.min(1, dt * 4));
+      this.camera.lookAt(this.px, this.py + 1.45, this.pz);
       this.updateVfx(dt);
-      this.updateMeteors(dt);
-      this.updateRoamingPortal(dt);
-      this.updateGameplayCamera(dt);
+    } else if (this.gameState === "PLAYING") {
+      this.missionElapsed += dt;
+      if (this.hitStopTimer > 0) {
+        this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
+        this.updateVfx(dt);
+        this.updateGameplayCamera(dt);
+      } else {
+        this.updatePlayer(dt);
+        this.updateEnemies(dt);
+        this.updateAllies(dt);
+        this.updateProjectiles(dt);
+        this.updateOrbs(dt);
+        this.updateVfx(dt);
+        this.updateMeteors(dt);
+        this.updateRoamingPortal(dt);
+        this.updateGameplayCamera(dt);
+      }
 
       this.hudThrottle += dt;
       if (this.hudThrottle >= 0.06) {
@@ -2623,13 +2932,18 @@ export class AvengersGameEngine {
 
   private updateTitlePreviewCamera() {
     if (!this.playerRig) return;
-    this.playerRig.group.position.set(0, 0, 14);
-    this.playerRig.group.rotation.y = Math.sin(this.animTime * 0.65) * 0.45 + Math.PI * 0.08;
-    this.applyBiomechanicsPose(this.playerRig, 0, false, false, 0, "none");
+    const def = HEROES[this.currentHeroId];
+    const isFlyer = def.locomotion === "fly";
+    const bobY = isFlyer ? 0.55 + Math.sin(this.animTime * 2.2) * 0.14 : 0;
+    this.playerRig.group.position.set(0, bobY, 14);
+    this.playerRig.group.rotation.y = Math.sin(this.animTime * 0.72) * 0.42 + Math.PI * 0.08;
+    this.applyBiomechanicsPose(this.playerRig, 0, isFlyer, false, 0, "none");
 
-    const angle = Math.sin(this.animTime * 0.25) * 0.35;
-    this.camera.position.set(Math.sin(angle) * 5.2, 2.35, 14 + Math.cos(angle) * 5.2);
-    this.camera.lookAt(0, 1.35, 14);
+    const zoomBoost = this.previewZoomTimer > 0 ? (1 - this.previewZoomTimer / 0.36) * 2.2 : 0;
+    const dist = 5.2 - zoomBoost;
+    const angle = Math.sin(this.animTime * 0.25) * 0.32;
+    this.camera.position.set(Math.sin(angle) * dist, 2.35 - zoomBoost * 0.25, 14 + Math.cos(angle) * dist);
+    this.camera.lookAt(0, 1.35 + bobY * 0.5, 14);
   }
 
   private updatePlayer(dt: number) {
@@ -2641,7 +2955,7 @@ export class AvengersGameEngine {
     if (this.signatureCooldown > 0) this.signatureCooldown = Math.max(0, this.signatureCooldown - dt);
     if (this.heroPowerCooldown > 0) this.heroPowerCooldown = Math.max(0, this.heroPowerCooldown - dt);
     if (this.heroBuffTimer > 0) this.heroBuffTimer = Math.max(0, this.heroBuffTimer - dt);
-    if (this.parryCooldown > 0) this.parryCooldown = 0;
+    this.parryCooldown = 0;
     if (this.defensePulseTimer > 0) {
       this.defensePulseTimer = Math.max(0, this.defensePulseTimer - dt);
     }
@@ -2691,7 +3005,7 @@ export class AvengersGameEngine {
       if (this.hulkQuakeTick <= 0) {
         this.hulkQuakeTick = 0.85;
         this.audio.playHeavySlam();
-        this.screenShake = Math.max(this.screenShake, 0.45);
+        this.addShake(0.15);
         this.spawnRingVfx(this.px, this.py + 0.3, this.pz, 0x22c55e, 14, 0.42);
         this.performRadialDamage(this.px, this.pz, 14, HEROES.hulk.baseDamage * 1.15 * this.damageMultiplier, {
           knockback: 16,
@@ -2785,6 +3099,8 @@ export class AvengersGameEngine {
     const climbingForward = iz < -0.15;
     const climbingDown = descendActive || iz > 0.28;
 
+    const startFloor = this.worldEnv ? this.worldEnv.groundHeightAt(this.px, this.pz) : 0;
+
     if (this.isFlying && def.locomotion === "fly") {
       if (ascendActive) {
         this.pvy = THREE.MathUtils.lerp(this.pvy, 18, dt * 8);
@@ -2794,9 +3110,9 @@ export class AvengersGameEngine {
         this.pvy = THREE.MathUtils.lerp(this.pvy, 0, dt * 6);
       }
       this.py = Math.min(160, this.py + this.pvy * dt);
-      if (this.py <= 0.05 && descendActive) {
+      if (this.py <= startFloor + 0.08 && descendActive) {
         this.isFlying = false;
-        this.py = 0;
+        this.py = startFloor;
         this.pvy = 0;
       }
     } else if (this.isSwinging && this.webAnchor) {
@@ -2813,7 +3129,7 @@ export class AvengersGameEngine {
       }
       this.py += this.pvy * dt;
       this.drawWebTether(this.webAnchor);
-      if (this.py <= 0.05) {
+      if (this.py <= startFloor + 0.05) {
         this.releaseWebSwing();
       }
     } else if (this.currentHeroId === "spiderman" && this.wallClimbing) {
@@ -2829,8 +3145,12 @@ export class AvengersGameEngine {
       }
       this.py = Math.min(160, this.py + this.pvy * dt);
     } else if (this.isFlying && def.locomotion === "bat_glide") {
-      // Bat-cape slow glide
-      this.pvy = Math.max(-3.6, this.pvy - 9 * dt);
+      // Bat-cape slow glide (or dive when descend is held)
+      if (descendActive) {
+        this.pvy = THREE.MathUtils.lerp(this.pvy, -14, dt * 6);
+      } else {
+        this.pvy = Math.max(-3.6, this.pvy - 9 * dt);
+      }
       this.py += this.pvy * dt;
     } else {
       this.pvy -= 30 * dt;
@@ -2838,97 +3158,185 @@ export class AvengersGameEngine {
     }
 
     const prevOnGround = this.onGround;
-    let floorHeight = !this.worldEnv || this.worldEnv.isOnLand(this.px, this.pz) ? 0 : -0.35;
+    const prevPy = this.py;
+    let floorHeight = this.worldEnv ? this.worldEnv.groundHeightAt(this.px, this.pz) : 0;
 
-    // Collide with buildings & walkable rooftops + Spider-Man free wall-climbing
+    // Collide with buildings (separated X-then-Z axis resolution + minY overhang support) & walkable rooftops
     const wasWallClimbing = this.wallClimbing;
     let climbedBuilding: BuildingCollider | null = null;
     let wallFaceX = 0;
     let wallFaceZ = 0;
     if (this.worldEnv) {
+      const r = 0.72;
+      const rWall = r + 0.42;
+      let blockedX = false;
+      let blockedZ = false;
+
+      // X-axis movement & resolution
+      const prevX = this.px;
+      this.px += this.pvx * dt;
+      for (const b of this.worldEnv.buildings) {
+        const bMinY = b.minY ?? 0;
+        if (this.py >= b.height - 0.35 || this.py + 1.75 <= bMinY) continue;
+        if (
+          this.px > b.minX - r &&
+          this.px < b.maxX + r &&
+          this.pz > b.minZ - r &&
+          this.pz < b.maxZ + r
+        ) {
+          blockedX = true;
+          climbedBuilding = b;
+          if (Math.abs(prevX - (b.minX - r)) <= Math.abs(prevX - (b.maxX + r))) {
+            this.px = Math.min(prevX, b.minX - r);
+            wallFaceX = 1;
+          } else {
+            this.px = Math.max(prevX, b.maxX + r);
+            wallFaceX = -1;
+          }
+          wallFaceZ = 0;
+          this.pvx = 0;
+        }
+      }
+
+      // Z-axis movement & resolution
+      const prevZ = this.pz;
+      this.pz += this.pvz * dt;
+      for (const b of this.worldEnv.buildings) {
+        const bMinY = b.minY ?? 0;
+        if (this.py >= b.height - 0.35 || this.py + 1.75 <= bMinY) continue;
+        if (
+          this.px > b.minX - r &&
+          this.px < b.maxX + r &&
+          this.pz > b.minZ - r &&
+          this.pz < b.maxZ + r
+        ) {
+          blockedZ = true;
+          climbedBuilding = b;
+          if (Math.abs(prevZ - (b.minZ - r)) <= Math.abs(prevZ - (b.maxZ + r))) {
+            this.pz = Math.min(prevZ, b.minZ - r);
+            wallFaceZ = 1;
+          } else {
+            this.pz = Math.max(prevZ, b.maxZ + r);
+            wallFaceZ = -1;
+          }
+          wallFaceX = 0;
+          this.pvz = 0;
+        }
+      }
+
+      // Shallowest-edge de-penetration pass (prevents corner/teleport/dash clipping)
+      for (const b of this.worldEnv.buildings) {
+        const bMinY = b.minY ?? 0;
+        if (this.py >= b.height - 0.35 || this.py + 1.75 <= bMinY) continue;
+        if (
+          this.px > b.minX - r &&
+          this.px < b.maxX + r &&
+          this.pz > b.minZ - r &&
+          this.pz < b.maxZ + r
+        ) {
+          const dLeft = Math.abs(this.px - (b.minX - r));
+          const dRight = Math.abs(b.maxX + r - this.px);
+          const dTop = Math.abs(this.pz - (b.minZ - r));
+          const dBot = Math.abs(b.maxZ + r - this.pz);
+          const m = Math.min(dLeft, dRight, dTop, dBot);
+          if (m === dLeft) this.px = b.minX - r;
+          else if (m === dRight) this.px = b.maxX + r;
+          else if (m === dTop) this.pz = b.minZ - r;
+          else this.pz = b.maxZ + r;
+        }
+      }
+
+      // Detect active building interior & clamp player strictly below lobby ceiling
+      let activeInterior: BuildingInterior | null = null;
+      for (const intr of this.worldEnv.interiors) {
+        if (
+          this.px >= intr.minX - 0.15 &&
+          this.px <= intr.maxX + 0.15 &&
+          this.pz >= intr.minZ - 0.15 &&
+          this.pz <= intr.maxZ + 0.15 &&
+          this.py < intr.ceilingY + 0.15
+        ) {
+          activeInterior = intr;
+          break;
+        }
+      }
+      this.currentInteriorName = activeInterior ? activeInterior.name : null;
+
+      if (activeInterior) {
+        const maxIndoorY = activeInterior.ceilingY - 1.85;
+        if (this.py > maxIndoorY) {
+          this.py = maxIndoorY;
+          if (this.pvy > 0) this.pvy = 0;
+        }
+        if (this.isSwinging) this.releaseWebSwing();
+      } else if (this.currentHeroId === "spiderman" && this.wallJumpOffTimer <= 0 && !climbedBuilding) {
+        // Proximity cling check for Spider-Man outdoors so he stays stuck on exterior walls
+        for (const b of this.worldEnv.buildings) {
+          const bMinY = b.minY ?? 0;
+          if (this.py >= b.height - 0.35 || this.py + 1.75 <= bMinY) continue;
+          if (
+            this.px > b.minX - rWall &&
+            this.px < b.maxX + rWall &&
+            this.pz > b.minZ - rWall &&
+            this.pz < b.maxZ + rWall
+          ) {
+            const dMinX = Math.abs(this.px - (b.minX - r));
+            const dMaxX = Math.abs(this.px - (b.maxX + r));
+            const dMinZ = Math.abs(this.pz - (b.minZ - r));
+            const dMaxZ = Math.abs(this.pz - (b.maxZ + r));
+            const minDist = Math.min(dMinX, dMaxX, dMinZ, dMaxZ);
+            climbedBuilding = b;
+            if (minDist === dMinX) {
+              wallFaceX = 1;
+              wallFaceZ = 0;
+            } else if (minDist === dMaxX) {
+              wallFaceX = -1;
+              wallFaceZ = 0;
+            } else if (minDist === dMinZ) {
+              wallFaceX = 0;
+              wallFaceZ = 1;
+            } else {
+              wallFaceX = 0;
+              wallFaceZ = -1;
+            }
+            break;
+          }
+        }
+      }
+
+      if (this.py < 4.5) {
+        for (const p of this.worldEnv.pillars) {
+          const dxP = this.px - p.x;
+          const dzP = this.pz - p.z;
+          const minR = p.r + 0.65;
+          const dSq = dxP * dxP + dzP * dzP;
+          if (dSq > 0.0001 && dSq < minR * minR) {
+            const dP = Math.sqrt(dSq);
+            this.px = p.x + (dxP / dP) * minR;
+            this.pz = p.z + (dzP / dP) * minR;
+          }
+        }
+      }
+
+      // Re-compute floorHeight at resolved (px, pz) + walkable decks
+      floorHeight = this.worldEnv.groundHeightAt(this.px, this.pz);
       for (const deck of this.worldEnv.walkableDecks) {
         if (
           this.px >= deck.minX - 0.4 &&
           this.px <= deck.maxX + 0.4 &&
           this.pz >= deck.minZ - 0.4 &&
           this.pz <= deck.maxZ + 0.4 &&
-          this.py >= deck.y - 1.2
+          this.py >= deck.y - 0.48
         ) {
           floorHeight = Math.max(floorHeight, deck.y);
         }
       }
 
-      const nextX = this.px + this.pvx * dt;
-      const nextZ = this.pz + this.pvz * dt;
-      let blockedX = false;
-      let blockedZ = false;
-      const r = 0.75;
-      const rWall = r + 0.42;
-
-      for (const b of this.worldEnv.buildings) {
-        if (this.py >= b.height - 0.35) continue;
-        if (
-          nextX > b.minX - r &&
-          nextX < b.maxX + r &&
-          this.pz > b.minZ - r &&
-          this.pz < b.maxZ + r
-        ) {
-          blockedX = true;
-          climbedBuilding = b;
-          wallFaceX = this.px < b.cx ? 1 : -1;
-          wallFaceZ = 0;
-        }
-        if (
-          this.px > b.minX - r &&
-          this.px < b.maxX + r &&
-          nextZ > b.minZ - r &&
-          nextZ < b.maxZ + r
-        ) {
-          blockedZ = true;
-          climbedBuilding = b;
-          wallFaceZ = this.pz < b.cz ? 1 : -1;
-          wallFaceX = 0;
-        }
-
-        // Proximity cling check for Spider-Man so he stays stuck on walls even when idle or strafing
-        if (
-          this.currentHeroId === "spiderman" &&
-          this.wallJumpOffTimer <= 0 &&
-          !climbedBuilding &&
-          this.px > b.minX - rWall &&
-          this.px < b.maxX + rWall &&
-          this.pz > b.minZ - rWall &&
-          this.pz < b.maxZ + rWall
-        ) {
-          const dMinX = Math.abs(this.px - (b.minX - r));
-          const dMaxX = Math.abs(this.px - (b.maxX + r));
-          const dMinZ = Math.abs(this.pz - (b.minZ - r));
-          const dMaxZ = Math.abs(this.pz - (b.maxZ + r));
-          const minDist = Math.min(dMinX, dMaxX, dMinZ, dMaxZ);
-          climbedBuilding = b;
-          if (minDist === dMinX) {
-            wallFaceX = 1;
-            wallFaceZ = 0;
-          } else if (minDist === dMaxX) {
-            wallFaceX = -1;
-            wallFaceZ = 0;
-          } else if (minDist === dMinZ) {
-            wallFaceX = 0;
-            wallFaceZ = 1;
-          } else {
-            wallFaceX = 0;
-            wallFaceZ = -1;
-          }
-        }
-      }
-      if (!blockedX) this.px = nextX;
-      if (!blockedZ) this.pz = nextZ;
-
-      if (this.currentHeroId === "spiderman" && climbedBuilding && this.wallJumpOffTimer <= 0) {
+      if (!activeInterior && this.currentHeroId === "spiderman" && climbedBuilding && this.wallJumpOffTimer <= 0) {
         const shouldAttach =
           ((blockedX || blockedZ) && (mag > 0.05 || ascendActive || !this.onGround)) ||
           (wasWallClimbing && (this.py > floorHeight + 0.15 || ascendActive || climbingForward)) ||
-          (!this.onGround && this.py > 0.3 && this.pvy <= 6);
+          (!this.onGround && this.py > floorHeight + 0.3 && this.pvy <= 6);
 
         if (shouldAttach) {
           this.wallClimbing = true;
@@ -2957,7 +3365,7 @@ export class AvengersGameEngine {
           this.wallClimbing = false;
         }
       } else {
-        if (wasWallClimbing && (this.pvy > 0 || ascendActive || climbingForward)) {
+        if (wasWallClimbing && !activeInterior && (this.pvy > 0 || ascendActive || climbingForward)) {
           this.pvx += this.wallFaceX * 9;
           this.pvz += this.wallFaceZ * 9;
           this.pvy = Math.max(this.pvy, 7);
@@ -2965,6 +3373,7 @@ export class AvengersGameEngine {
         this.wallClimbing = false;
       }
     } else {
+      this.currentInteriorName = null;
       this.wallClimbing = false;
       this.px += this.pvx * dt;
       this.pz += this.pvz * dt;
@@ -2978,9 +3387,15 @@ export class AvengersGameEngine {
       this.landingTimer = Math.max(0, this.landingTimer - dt);
     }
 
+    // Smooth step-up over curbs & lobby thresholds when grounded
+    if (prevOnGround && floorHeight > prevPy && floorHeight - prevPy <= 0.45 && this.pvy <= 0.5) {
+      this.py = floorHeight;
+      this.pvy = 0;
+    }
+
     if (this.py <= floorHeight) {
       const impactSpeed = Math.max(this.peakFallSpeed, Math.abs(this.pvy));
-      if (!prevOnGround && impactSpeed > 3.5) {
+      if (!prevOnGround && impactSpeed > 6.8) {
         const isHeavyDrop = impactSpeed >= 13.5;
         this.landingDuration = isHeavyDrop ? 0.44 : 0.22;
         this.landingTimer = this.landingDuration;
@@ -2995,13 +3410,13 @@ export class AvengersGameEngine {
         );
         if (isHeavyDrop) {
           this.audio.playHeavySlam();
-          this.screenShake = Math.max(this.screenShake, 0.28 * this.landingIntensity);
+          this.addShake(0.14 * this.landingIntensity);
         }
       }
       if (!prevOnGround && this.pvy < -16 && (def.locomotion === "super_leap" || this.currentHeroId === "superman")) {
         // Hulk Leap Smash / Superman Sun Strike seismic landing
         this.audio.playExplosion(1.1);
-        this.screenShake = 0.65;
+        this.addShake(0.2);
         const slamColor = this.currentHeroId === "superman" ? 0xf59e0b : 0x22c55e;
         const slamRad = this.currentHeroId === "superman" ? 17.5 : 9.5;
         const slamDmg = this.currentHeroId === "superman" ? def.baseDamage * 3.4 : def.baseDamage * 1.45;
@@ -3142,7 +3557,8 @@ export class AvengersGameEngine {
 
     const landingEnv =
       this.landingTimer > 0 && this.onGround
-        ? Math.sin((this.landingTimer / this.landingDuration) * Math.PI) * this.landingIntensity
+        ? Math.sin((this.landingTimer / Math.max(0.01, this.landingDuration)) * Math.PI) *
+          this.landingIntensity
         : 0;
 
     if (this.playerRig) {
@@ -3199,7 +3615,9 @@ export class AvengersGameEngine {
 
     // Reset auxiliary joints before applying state pose
     rig.bodyPivot.position.y = 0;
+    rig.bodyPivot.rotation.x = 0;
     rig.bodyPivot.rotation.z = 0;
+    rig.leftArm.rotation.z = 0;
     rig.rightArm.rotation.z = 0;
     if (rig.leftElbow) rig.leftElbow.rotation.x = 0;
     if (rig.rightElbow) rig.rightElbow.rotation.x = 0;
@@ -3415,8 +3833,14 @@ export class AvengersGameEngine {
         e.rig.group.position.set(e.x, e.y, e.z);
         e.rig.group.rotation.y += dt * 4;
         continue;
-      } else if (e.kind !== "cultist" && e.y > 0) {
-        e.y = Math.max(0, e.y - 16 * dt);
+      } else {
+        const eGround = this.worldEnv ? this.worldEnv.groundHeightAt(e.x, e.z) : 0;
+        const targetGroundY = e.kind === "cultist" ? eGround + 0.6 : eGround;
+        if (e.y > targetGroundY) {
+          e.y = Math.max(targetGroundY, e.y - 16 * dt);
+        } else {
+          e.y = targetGroundY;
+        }
       }
 
       if (e.freezeTimer > 0) {
@@ -3440,23 +3864,45 @@ export class AvengersGameEngine {
 
       const speedFactor = e.slowTimer > 0 ? 0.35 : e.blindTimer > 0 ? 0.55 : 1;
       const engageDist = e.kind === "cultist" ? 13 : e.radius + 1.45;
+      let moveVx = e.vx;
+      let moveVz = e.vz;
       if (e.staggerTimer <= 0 && dist > engageDist) {
         const moveSpd = e.speed * speedFactor;
-        e.x += (dx / dist) * moveSpd * dt;
-        e.z += (dz / dist) * moveSpd * dt;
+        moveVx += (dx / dist) * moveSpd;
+        moveVz += (dz / dist) * moveSpd;
       }
 
-      e.x += e.vx * dt;
-      e.z += e.vz * dt;
-
-      // Simple building avoidance
+      // Solid separated-axis AABB building avoidance respecting minY overhangs & open doorways
       if (this.worldEnv) {
+        const er = Math.max(0.7, e.radius * 0.65);
+        const prevEX = e.x;
+        e.x += moveVx * dt;
         for (const b of this.worldEnv.buildings) {
-          if (e.x > b.minX - 0.8 && e.x < b.maxX + 0.8 && e.z > b.minZ - 0.8 && e.z < b.maxZ + 0.8) {
-            e.x += (e.x < b.cx ? -1 : 1) * dt * 8;
-            e.z += (e.z < b.cz ? -1 : 1) * dt * 8;
+          const bMinY = b.minY ?? 0;
+          if (e.y >= b.height - 0.35 || e.y + 1.75 <= bMinY) continue;
+          if (e.x > b.minX - er && e.x < b.maxX + er && e.z > b.minZ - er && e.z < b.maxZ + er) {
+            e.x = Math.abs(prevEX - (b.minX - er)) <= Math.abs(prevEX - (b.maxX + er))
+              ? Math.min(prevEX, b.minX - er)
+              : Math.max(prevEX, b.maxX + er);
           }
         }
+        const prevEZ = e.z;
+        e.z += moveVz * dt;
+        for (const b of this.worldEnv.buildings) {
+          const bMinY = b.minY ?? 0;
+          if (e.y >= b.height - 0.35 || e.y + 1.75 <= bMinY) continue;
+          if (e.x > b.minX - er && e.x < b.maxX + er && e.z > b.minZ - er && e.z < b.maxZ + er) {
+            e.z = Math.abs(prevEZ - (b.minZ - er)) <= Math.abs(prevEZ - (b.maxZ + er))
+              ? Math.min(prevEZ, b.minZ - er)
+              : Math.max(prevEZ, b.maxZ + er);
+          }
+        }
+        const eSafe = this.resolvePointOutsideBuildings(e.x, e.y, e.z, er);
+        e.x = eSafe.x;
+        e.z = eSafe.z;
+      } else {
+        e.x += moveVx * dt;
+        e.z += moveVz * dt;
       }
 
       // Enemy Attack (Blinded/Weakened enemies miss or deal reduced damage)
@@ -3582,7 +4028,7 @@ export class AvengersGameEngine {
     }
 
     this.hp = Math.max(0, this.hp - finalDmg);
-    this.screenShake = Math.max(this.screenShake, 0.25);
+    this.addShake(0.1);
 
     if (this.hp <= 0) {
       this.saveHighScore();
@@ -3612,7 +4058,11 @@ export class AvengersGameEngine {
         a.z += (dz / d) * 8.5 * dt;
         a.rotY = Math.atan2(dx, dz);
       }
-      a.rig.group.position.set(a.x, 0, a.z);
+      const aGround = this.worldEnv ? this.worldEnv.groundHeightAt(a.x, a.z) : 0;
+      const aSafe = this.resolvePointOutsideBuildings(a.x, aGround, a.z, 0.72);
+      a.x = aSafe.x;
+      a.z = aSafe.z;
+      a.rig.group.position.set(a.x, aGround, a.z);
       a.rig.group.rotation.y = a.rotY;
       this.applyBiomechanicsPose(a.rig, d > 2.5 ? 8.5 : 0, false, false, 0, "none");
 
@@ -3742,6 +4192,25 @@ export class AvengersGameEngine {
         }
       }
 
+      // Projectile vs building wall collision (respecting open doorways & upper tower overhangs)
+      if (!remove && !p.returning && this.worldEnv) {
+        for (const b of this.worldEnv.buildings) {
+          const bMinY = b.minY ?? 0;
+          if (
+            p.y < b.height &&
+            p.y > bMinY &&
+            p.x > b.minX - 0.25 &&
+            p.x < b.maxX + 0.25 &&
+            p.z > b.minZ - 0.25 &&
+            p.z < b.maxZ + 0.25
+          ) {
+            this.spawnRingVfx(p.x, p.y, p.z, p.fromPlayer ? 0x38bdf8 : 0xf43f5e, 1.4, 0.22);
+            remove = true;
+            break;
+          }
+        }
+      }
+
       if (remove) {
         this.vfxContainer.remove(p.mesh);
         this.projectiles.splice(i, 1);
@@ -3754,8 +4223,9 @@ export class AvengersGameEngine {
       const o = this.orbs[i];
       o.life -= dt;
       o.vy -= 18 * dt;
-      o.y = Math.max(0.55, o.y + o.vy * dt);
-      if (o.y <= 0.56) o.vy = 0;
+      const orbFloor = (this.worldEnv ? this.worldEnv.groundHeightAt(o.x, o.z) : 0) + 0.55;
+      o.y = Math.max(orbFloor, o.y + o.vy * dt);
+      if (o.y <= orbFloor + 0.01) o.vy = 0;
 
       const d = Math.hypot(this.px - o.x, this.pz - o.z);
       if (d < 5.5) {
@@ -3802,6 +4272,21 @@ export class AvengersGameEngine {
   }
 
   private updateMeteors(dt: number) {
+    for (let i = this.pendingMeteors.length - 1; i >= 0; i--) {
+      const m = this.pendingMeteors[i];
+      m.timer -= dt;
+      if (m.timer <= 0) {
+        this.pendingMeteors.splice(i, 1);
+        if (this.gameState === "PLAYING") {
+          this.audio.playExplosion(0.8);
+          this.spawnRingVfx(m.x, 0.35, m.z, 0xf97316, 4.6, 0.35);
+          if (Math.hypot(this.px - m.x, this.pz - m.z) < 4.5 && this.py < 4) {
+            this.applyDamageToPlayer(16);
+          }
+        }
+      }
+    }
+
     if (this.currentMission.pattern !== "meteor_altar" || this.isRoaming) return;
     this.meteorTimer += dt;
     if (this.meteorTimer >= 3.2) {
@@ -3809,13 +4294,7 @@ export class AvengersGameEngine {
       const mx = this.px + (Math.random() - 0.5) * 14;
       const mz = this.pz + (Math.random() - 0.5) * 14;
       this.spawnRingVfx(mx, 0.25, mz, 0xef4444, 4.5, 0.9);
-      setTimeout(() => {
-        if (this.gameState !== "PLAYING") return;
-        this.audio.playExplosion(0.8);
-        if (Math.hypot(this.px - mx, this.pz - mz) < 4.5 && this.py < 4) {
-          this.applyDamageToPlayer(16);
-        }
-      }, 850);
+      this.pendingMeteors.push({ x: mx, z: mz, timer: 0.85 });
     }
   }
 
@@ -3839,7 +4318,7 @@ export class AvengersGameEngine {
         if (p.x > p.limit || p.x < -p.limit) p.dir = (p.dir * -1) as 1 | -1;
         p.rig.group.rotation.y = p.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
       }
-      p.rig.group.position.set(p.x, 0, p.z);
+      p.rig.group.position.set(p.x, this.getStreetGroundY(p.x, p.z), p.z);
       const stride = Math.sin(this.animTime * 6 + p.phase) * 0.45;
       p.rig.leftLeg.rotation.x = stride;
       p.rig.rightLeg.rotation.x = -stride;
@@ -3861,22 +4340,86 @@ export class AvengersGameEngine {
     }
 
     const portraitDistBoost = isPortrait ? 1.4 : 0;
-    const dist =
+    let dist =
       (this.cameraMode === "shoulder" ? (activeFlight ? 8.6 : 6.4) : 13.5) + portraitDistBoost;
-    const height = this.cameraMode === "shoulder" ? 2.8 + Math.sin(this.camPitch) * 3.5 : 8.5;
+    let height = this.cameraMode === "shoulder" ? 2.8 + Math.sin(this.camPitch) * 3.5 : 8.5;
 
-    const targetCamX = this.px - Math.sin(this.camYaw) * dist;
-    const targetCamZ = this.pz - Math.cos(this.camYaw) * dist;
-    const targetCamY = Math.max(1.2, this.py + height);
+    let activeInterior: BuildingInterior | null = null;
+    if (this.worldEnv) {
+      for (const intr of this.worldEnv.interiors) {
+        if (
+          this.px >= intr.minX - 0.3 &&
+          this.px <= intr.maxX + 0.3 &&
+          this.pz >= intr.minZ - 0.3 &&
+          this.pz <= intr.maxZ + 0.3 &&
+          this.py < intr.ceilingY + 0.2
+        ) {
+          activeInterior = intr;
+          break;
+        }
+      }
+    }
+
+    if (activeInterior) {
+      dist = 3.35;
+      height = 1.85 + Math.sin(this.camPitch) * 1.1;
+    }
+
+    const rawCamX = this.px - Math.sin(this.camYaw) * dist;
+    const rawCamZ = this.pz - Math.cos(this.camYaw) * dist;
+    const rawCamY = activeInterior
+      ? THREE.MathUtils.clamp(this.py + height, activeInterior.floorY + 1.0, activeInterior.ceilingY - 0.35)
+      : Math.max(1.2, this.py + height);
+
+    let targetCamX = rawCamX;
+    let targetCamY = rawCamY;
+    let targetCamZ = rawCamZ;
+
+    // Camera wall-occlusion ray check so camera never clips inside buildings
+    if (this.worldEnv) {
+      const originY = this.py + 1.5;
+      const steps = 10;
+      for (let s = 1; s <= steps; s++) {
+        const t = s / steps;
+        const sx = this.px + (rawCamX - this.px) * t;
+        const sy = originY + (rawCamY - originY) * t;
+        const sz = this.pz + (rawCamZ - this.pz) * t;
+        let hit = false;
+        for (const b of this.worldEnv.buildings) {
+          const bMinY = b.minY ?? 0;
+          if (
+            sy < b.height &&
+            sy > bMinY &&
+            sx > b.minX - 0.35 &&
+            sx < b.maxX + 0.35 &&
+            sz > b.minZ - 0.35 &&
+            sz < b.maxZ + 0.35
+          ) {
+            hit = true;
+            break;
+          }
+        }
+        if (hit) {
+          const tSafe = Math.max(0.24, (s - 0.85) / steps);
+          targetCamX = this.px + (rawCamX - this.px) * tSafe;
+          targetCamY = originY + (rawCamY - originY) * tSafe;
+          targetCamZ = this.pz + (rawCamZ - this.pz) * tSafe;
+          break;
+        }
+      }
+    }
 
     this.camera.position.x = THREE.MathUtils.lerp(this.camera.position.x, targetCamX, Math.min(1, dt * 10));
     this.camera.position.y = THREE.MathUtils.lerp(this.camera.position.y, targetCamY, Math.min(1, dt * 10));
     this.camera.position.z = THREE.MathUtils.lerp(this.camera.position.z, targetCamZ, Math.min(1, dt * 10));
 
     if (this.screenShake > 0) {
-      this.camera.position.x += (Math.random() - 0.5) * this.screenShake;
-      this.camera.position.y += (Math.random() - 0.5) * this.screenShake;
-      this.screenShake = Math.max(0, this.screenShake - dt * 2.4);
+      const clampedShake = Math.min(0.24, this.screenShake);
+      const waveX = Math.sin(this.animTime * 46) * clampedShake * 0.65;
+      const waveY = Math.cos(this.animTime * 38) * clampedShake * 0.45;
+      this.camera.position.x += waveX;
+      this.camera.position.y += waveY;
+      this.screenShake = Math.max(0, this.screenShake - dt * 1.9);
     }
 
     this.camera.lookAt(
@@ -3925,12 +4468,17 @@ export class AvengersGameEngine {
       mapTheme: this.currentMapTheme,
       missionId: this.currentMissionId,
       totalMissions: 120,
+      chapterNumber: this.currentMission.chapter,
+      chapterName: this.currentMission.chapterName,
+      storyArc: this.currentMission.storyArc,
       missionTitle: this.currentMission.title,
       objectiveText: this.isRoaming && this.nextZoneCoord
         ? `تجوّل مفتوح — اتجه نحو بوابة ${this.nextZoneCoord.name}`
         : this.objectiveText,
       objectiveCurrent: this.objectiveCurrent,
       objectiveTarget: this.objectiveTarget,
+      missionElapsed: Math.floor(this.missionElapsed),
+      missionTimeLimit: this.missionTimeLimit,
       score: this.score,
       highScore: this.highScore,
       kills: this.kills,
@@ -3960,6 +4508,8 @@ export class AvengersGameEngine {
       heroStatusText:
         this.currentHeroId === "spiderman" && this.wallClimbing
           ? "تسلق الجدران نشط!"
+          : this.currentInteriorName
+          ? `داخل: ${this.currentInteriorName}`
           : this.currentHeroId === "black_panther" && this.vibraniumCharge > 0
           ? `طاقة فيبراينيوم: ${Math.round(this.vibraniumCharge)}%`
           : this.magicShieldHp > 0
