@@ -1940,7 +1940,36 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
       aLegR.rotation.z = 0.34;
       const aBar = new THREE.Mesh(new THREE.BoxGeometry(6.8, 1.1, 0.9), aMat);
       aBar.position.set(0, 66.5, 10.6);
-      avTower.add(baseT, midT, crown, avHelipad, avHeliTop, aLegL, aLegR, aBar);
+      // Parked Tactical Quinjet on Avengers Tower Helipad
+      const quinjet = new THREE.Group();
+      const qHullMat = makeMetalMaterial(0x1e293b, 0.85, 0.25);
+      const qGlassMat = new THREE.MeshPhysicalMaterial({ color: 0x38bdf8, emissive: 0x0369a1, emissiveIntensity: 0.45, roughness: 0.12, metalness: 0.7 });
+      const qBody = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.3, 8.8), qHullMat);
+      qBody.position.y = 0.85;
+      const qNose = new THREE.Mesh(new THREE.ConeGeometry(1.65, 3.2, 4), qHullMat);
+      qNose.rotation.x = Math.PI / 2;
+      qNose.rotation.y = Math.PI / 4;
+      qNose.position.set(0, 0.75, 5.7);
+      const qCanopy = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.65, 2.8), qGlassMat);
+      qCanopy.position.set(0, 1.55, 2.4);
+      const qWingL = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.26, 2.8), qHullMat);
+      qWingL.position.set(-3.6, 0.9, -0.4);
+      qWingL.rotation.y = 0.18;
+      const qWingR = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.26, 2.8), qHullMat);
+      qWingR.position.set(3.6, 0.9, -0.4);
+      qWingR.rotation.y = -0.18;
+      const qEngineGlowMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+      const qEngL = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.55, 0.6, 10), qEngineGlowMat);
+      qEngL.rotation.x = Math.PI / 2;
+      qEngL.position.set(-1.1, 0.85, -4.5);
+      const qEngR = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.55, 0.6, 10), qEngineGlowMat);
+      qEngR.rotation.x = Math.PI / 2;
+      qEngR.position.set(1.1, 0.85, -4.5);
+      quinjet.add(qBody, qNose, qCanopy, qWingL, qWingR, qEngL, qEngR);
+      quinjet.position.set(0, 81.8, 13.5);
+      quinjet.rotation.y = 0.35;
+
+      avTower.add(baseT, midT, crown, avHelipad, avHeliTop, quinjet, aLegL, aLegR, aBar);
       avTower.position.set(-22, 0, -176);
       worldGroup.add(avTower);
       buildings.push({ minX: -34, maxX: -10, minZ: -188, maxZ: -164, minY: 5.6, height: 88, cx: -22, cz: -176 });
@@ -2055,7 +2084,118 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
         );
         pond.rotation.x = -Math.PI / 2;
         pond.position.set(lx, 0.37, lz);
-        worldGroup.add(pondRim, pond);
+        // Illuminated fountain spire & warm park lantern ring
+        const fBase = new THREE.Mesh(
+          new THREE.CylinderGeometry(1.4, 2.0, 0.9, 14),
+          makeMetalMaterial(0xcbd5e1, 0.5, 0.5)
+        );
+        fBase.position.set(lx, 0.8, lz);
+        const fGlow = new THREE.Mesh(
+          new THREE.TorusGeometry(2.6, 0.14, 8, 24),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.72 })
+        );
+        fGlow.rotation.x = Math.PI / 2;
+        fGlow.position.set(lx, 0.52, lz);
+        const fJet = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.18, 0.48, 3.6, 10),
+          new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.52, depthWrite: false })
+        );
+        fJet.position.set(lx, 2.3, lz);
+        worldGroup.add(pondRim, pond, fBase, fGlow, fJet);
+
+        const parkLampPoleMat = makeMetalMaterial(0x1e293b, 0.7, 0.4);
+        const parkLampGlowMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+        for (let pi = 0; pi < 6; pi++) {
+          const ang = (pi / 6) * Math.PI * 2;
+          const plx = lx + Math.cos(ang) * (lr + 2.4);
+          const plz = lz + Math.sin(ang) * (lr + 2.4);
+          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 4.2, 6), parkLampPoleMat);
+          pole.position.set(plx, 2.1, plz);
+          const globe = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 8), parkLampGlowMat);
+          globe.position.set(plx, 4.35, plz);
+          worldGroup.add(pole, globe);
+        }
+      }
+
+      // Times Square Mega LED Story Billboards (Procedural CanvasTexture screens)
+      const makeStoryBillboard = (headline: string, sub: string, accent: string) => {
+        const c = document.createElement("canvas");
+        c.width = 512;
+        c.height = 256;
+        const ctx = c.getContext("2d");
+        if (ctx) {
+          const grad = ctx.createLinearGradient(0, 0, 512, 256);
+          grad.addColorStop(0, "#020617");
+          grad.addColorStop(0.5, "#0f172a");
+          grad.addColorStop(1, accent);
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, 512, 256);
+          ctx.strokeStyle = "#38bdf8";
+          ctx.lineWidth = 8;
+          ctx.strokeRect(10, 10, 492, 236);
+          ctx.fillStyle = "#ffffff";
+          ctx.font = "bold 52px Arial, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(headline, 256, 118);
+          ctx.fillStyle = "#fde047";
+          ctx.font = "bold 30px Arial, sans-serif";
+          ctx.fillText(sub, 256, 182);
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        return new THREE.MeshBasicMaterial({ map: tex });
+      };
+
+      const billboardSpecs: [number, number, number, number, string, string, string][] = [
+        [-28, 18, -32, 0.35, "AVENGERS", "CITY ALERT · LIVE", "#0369a1"],
+        [28, 22, -32, -0.35, "STARK EXPO", "DEFENSE ONLINE", "#7c3aed"],
+        [0, 26, 36, Math.PI, "SHIELD HQ", "LOCKDOWN ACTIVE", "#b91c1c"],
+      ];
+      const bbFrameMat = makeMetalMaterial(0x0f172a, 0.85, 0.25);
+      for (const [bx, by, bz, brot, hText, sText, acc] of billboardSpecs) {
+        const bbGroup = new THREE.Group();
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(15.6, 8.2, 0.7), bbFrameMat);
+        const screen = new THREE.Mesh(new THREE.PlaneGeometry(14.8, 7.4), makeStoryBillboard(hText, sText, acc));
+        screen.position.z = 0.38;
+        const screenBack = screen.clone();
+        screenBack.rotation.y = Math.PI;
+        screenBack.position.z = -0.38;
+        const pillarL = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.4, by - 4, 8), bbFrameMat);
+        pillarL.position.set(-5.8, -(by * 0.5) + 2, 0);
+        const pillarR = pillarL.clone();
+        pillarR.position.x = 5.8;
+        bbGroup.add(frame, screen, screenBack, pillarL, pillarR);
+        bbGroup.position.set(bx, by, bz);
+        bbGroup.rotation.y = brot;
+        worldGroup.add(bbGroup);
+      }
+
+      // SHIELD Emergency Barricades & Caution Beacons flanking Times Square avenues
+      const barrMat = makeMetalMaterial(0x334155, 0.65, 0.35);
+      const stripeMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
+      const beaconAlertMat = new THREE.MeshBasicMaterial({ color: 0xf97316 });
+      aviationBeaconLights.push(beaconAlertMat);
+      const barricadeSites: [number, number, number][] = [
+        [-14, 24, 0.2],
+        [14, 24, -0.2],
+        [-22, -22, 0.8],
+        [22, -22, -0.8],
+        [-22, -150, 0],
+      ];
+      for (const [cx, cz, crot] of barricadeSites) {
+        const bg = new THREE.Group();
+        const slab = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.05, 0.75), barrMat);
+        slab.position.y = 0.52;
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(5.65, 0.22, 0.78), stripeMat);
+        stripe.position.y = 0.82;
+        const lampL = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), beaconAlertMat);
+        lampL.position.set(-2.2, 1.25, 0);
+        const lampR = lampL.clone();
+        lampR.position.x = 2.2;
+        bg.add(slab, stripe, lampL, lampR);
+        bg.position.set(cx, 0, cz);
+        bg.rotation.y = crot;
+        worldGroup.add(bg);
       }
 
       // Brooklyn Outer Island & Distant Skyline (x = 568..708, surrounded by ocean)

@@ -56,68 +56,110 @@ import {
   ZoomOut,
 } from "lucide-react";
 
-/* ==================== 1. SPLASH SCREEN ==================== */
+/* ==================== 1. SPLASH SCREEN (CINEMATIC OPENING) ==================== */
 export const SplashScreen: React.FC<{
   onEnterHeroes: () => void;
-  onQuickStart: () => void;
-}> = ({ onEnterHeroes, onQuickStart }) => {
+}> = ({ onEnterHeroes }) => {
+  const sagaTeaser = [
+    { ch: "01", title: "الاستنفار", sub: "تشويش تايمز سكوير" },
+    { ch: "02", title: "الإمداد", sub: "كمين القوافل" },
+    { ch: "03", title: "الأبراج", sub: "إشارة الميناء" },
+    { ch: "04", title: "الانهيار", sub: "معركة الإخلاء" },
+    { ch: "05", title: "القبو", sub: "اختراق أولترون" },
+    { ch: "06", title: "المفاعل", sub: "مواجهة ثانوس" },
+  ];
+
   return (
     <div
       dir="rtl"
-      className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto overscroll-contain"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-3 sm:p-5 overflow-y-auto overscroll-contain"
     >
-      <div className="w-full max-w-2xl max-h-[94dvh] overflow-y-auto rounded-3xl border border-sky-400/25 bg-gradient-to-b from-slate-900/95 via-slate-950/95 to-black/95 p-5 sm:p-10 shadow-2xl text-center space-y-5 sm:space-y-6 my-auto">
-        <div className="mx-auto w-20 h-20 rounded-2xl bg-gradient-to-br from-sky-500/25 to-red-600/25 border border-sky-400/40 flex items-center justify-center shadow-lg shadow-sky-500/20">
-          <AvengersEmblem className="w-12 h-12" />
+      {/* Atmospheric diagonal light beams */}
+      <div className="pointer-events-none fixed inset-0 overflow-hidden">
+        <div
+          className="absolute -top-32 left-1/2 -translate-x-1/2 w-[900px] h-[420px] rounded-full blur-3xl opacity-35"
+          style={{
+            background:
+              "radial-gradient(ellipse at center, rgba(14,165,233,0.55) 0%, rgba(239,68,68,0.28) 45%, transparent 75%)",
+          }}
+        />
+        <div
+          className="absolute bottom-0 inset-x-0 h-56 opacity-50"
+          style={{
+            background:
+              "linear-gradient(to top, rgba(2,6,23,0.95) 0%, transparent 100%)",
+          }}
+        />
+      </div>
+
+      <div className="relative w-full max-w-3xl max-h-[94dvh] overflow-y-auto rounded-[28px] border border-sky-400/35 bg-gradient-to-b from-slate-900/90 via-slate-950/92 to-black/95 p-5 sm:p-9 shadow-[0_0_80px_rgba(14,165,233,0.18)] text-center space-y-5 my-auto">
+        {/* Pulsing Reactor Rings + Emblem */}
+        <div className="relative mx-auto w-24 h-24 sm:w-28 sm:h-28 flex items-center justify-center">
+          <div className="absolute inset-0 rounded-full border border-sky-400/35 animate-ping" style={{ animationDuration: "3.2s" }} />
+          <div className="absolute inset-1.5 rounded-full border-2 border-dashed border-sky-400/50 animate-spin" style={{ animationDuration: "18s" }} />
+          <div className="relative w-20 h-20 sm:w-22 sm:h-22 rounded-2xl bg-gradient-to-br from-sky-500/30 via-slate-900/90 to-red-600/30 border border-sky-300/60 flex items-center justify-center shadow-[0_0_32px_rgba(56,189,248,0.45)]">
+            <AvengersEmblem className="w-12 h-12 sm:w-14 sm:h-14" />
+          </div>
         </div>
 
-        <div className="space-y-2">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs font-bold">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>عالم مفتوح ثلاثي الأبعاد · 12 بطلاً · 6 فصول · 120 مهمة</span>
+        <div className="space-y-2.5">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-red-500/15 border border-red-400/40 text-red-200 text-[11px] sm:text-xs font-black tracking-wide">
+            <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+            <span>حالة طوارئ في مانهاتن · القصة الكاملة 6 فصول</span>
           </div>
-          <h1 className="text-3xl sm:text-5xl font-black text-white tracking-tight">
-            أبطال الأفنجرز <span className="text-sky-400">3D</span>
+          <h1 className="text-4xl sm:text-6xl font-black text-white tracking-tight leading-none drop-shadow-[0_4px_24px_rgba(56,189,248,0.35)]">
+            أبطال الأفنجرز <span className="bg-gradient-to-l from-sky-300 to-blue-500 bg-clip-text text-transparent">3D</span>
           </h1>
-          <p className="text-sm sm:text-base text-slate-300 max-w-xl mx-auto leading-relaxed">
-            من الاستنفار وتأمين المقر حتى إغلاق قلب المفاعل والنجاة من الانهيار — قد
-            الأبطال الـ 12 في حملة قصصية من 6 فصول و120 مهمة مترابطة داخل مدينة مفتوحة.
+          <p className="text-xs sm:text-base text-slate-200 max-w-2xl mx-auto leading-relaxed font-medium">
+            إشارة تشويش غامضة تشلّ دفاعات نيويورك وتفتح السماء أمام الدرونات والقناصين.
+            كشْف الخيانة يبدأ في تايمز سكوير… وينتهي في مواجهة مصيرية ضد <span className="text-rose-300 font-black">أولترون وثانوس</span> في قلب المفاعل.
           </p>
         </div>
 
-        <div className="grid grid-cols-3 gap-3 text-xs">
-          <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
-            <div className="text-sky-400 font-black text-lg font-mono-num">12</div>
-            <div className="text-slate-300 font-semibold">بطلاً بقدرات حصرية</div>
-          </div>
-          <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
-            <div className="text-amber-400 font-black text-lg font-mono-num">120</div>
-            <div className="text-slate-300 font-semibold">مهمة وزعماء فصول</div>
-          </div>
-          <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
-            <div className="text-emerald-400 font-black text-lg font-mono-num">6</div>
-            <div className="text-slate-300 font-semibold">عوالم وقطاعات مفتوحة</div>
-          </div>
+        {/* 6-Chapter Saga Story Timeline */}
+        <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 text-center pt-1">
+          {sagaTeaser.map((step, i) => (
+            <div
+              key={step.ch}
+              className={`rounded-xl border p-2 transition ${
+                i === 0
+                  ? "border-sky-400/55 bg-sky-500/15 text-sky-100"
+                  : i === 5
+                  ? "border-rose-400/45 bg-rose-500/12 text-rose-100"
+                  : "border-white/10 bg-white/5 text-slate-300"
+              }`}
+            >
+              <div className="text-[10px] font-mono-num font-black text-amber-300">
+                فصل {step.ch}
+              </div>
+              <div className="text-[11px] font-black text-white leading-tight mt-0.5">
+                {step.title}
+              </div>
+              <div className="text-[9px] text-slate-300 truncate mt-0.5">
+                {step.sub}
+              </div>
+            </div>
+          ))}
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-3 pt-2">
+        {/* Bold Heroic Action CTA: always pick a character before entering the story */}
+        <div className="flex flex-col sm:flex-row gap-3 pt-1 justify-center">
           <button
             onClick={onEnterHeroes}
-            className="flex-1 py-3.5 px-6 rounded-2xl bg-gradient-to-l from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-black text-base shadow-lg shadow-sky-500/25 transition flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full sm:max-w-md py-3.5 px-7 rounded-2xl bg-gradient-to-l from-red-600 via-rose-500 to-amber-500 hover:from-red-500 hover:to-amber-400 text-white font-black text-base shadow-[0_10px_30px_rgba(239,68,68,0.35)] transition active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer"
           >
             <Swords className="w-5 h-5" />
-            <span>استعرض الأبطال والقدرات (12 بطل)</span>
-          </button>
-          <button
-            onClick={onQuickStart}
-            className="py-3.5 px-6 rounded-2xl bg-gradient-to-l from-red-600 to-amber-600 hover:from-red-500 hover:to-amber-500 text-white font-black text-base shadow-lg shadow-red-600/25 transition flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <Play className="w-5 h-5" />
-            <span>دخول سريع للمعركة</span>
+            <span>اختر بطلك وابدأ القصة</span>
           </button>
         </div>
 
-        <div className="flex justify-center pt-1">
+        <div className="flex flex-wrap items-center justify-center gap-3 text-[11px] text-slate-300 pt-0.5">
+          <span className="px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10">12 بطلاً بقدرات حصرية</span>
+          <span className="px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10">مشاهد سينمائية وحوارات</span>
+          <span className="px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10">قتال جوي وأرضي وتصويب 3D</span>
+        </div>
+
+        <div className="flex justify-center pt-0.5">
           <PWAInstallButton variant="hero" />
         </div>
       </div>
@@ -130,9 +172,10 @@ export const HeroGalleryScreen: React.FC<{
   selectedHero: HeroId;
   onSelectHero: (id: HeroId) => void;
   onContinueToMission: () => void;
+  onStartStoryWithHero?: () => void;
   onBack: () => void;
   onStartHeroZoom?: () => void;
-}> = ({ selectedHero, onSelectHero, onContinueToMission, onBack, onStartHeroZoom }) => {
+}> = ({ selectedHero, onSelectHero, onContinueToMission, onStartStoryWithHero, onBack, onStartHeroZoom }) => {
   const hero = HEROES[selectedHero];
   const currentIdx = HERO_LIST.findIndex((h) => h.id === selectedHero);
   const [isZooming, setIsZooming] = useState(false);
@@ -173,13 +216,31 @@ export const HeroGalleryScreen: React.FC<{
           </div>
         </div>
 
-        <button
-          onClick={handleConfirmHero}
-          className="px-4 py-2 rounded-xl bg-gradient-to-l from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white text-xs sm:text-sm font-black shadow-lg cursor-pointer flex items-center gap-1.5"
-        >
-          <span>اختيار المهمة</span>
-          <ArrowLeft className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-2">
+          {onStartStoryWithHero && (
+            <button
+              onClick={() => {
+                if (isZooming) return;
+                setIsZooming(true);
+                onStartHeroZoom?.();
+                window.setTimeout(() => {
+                  onStartStoryWithHero();
+                }, 260);
+              }}
+              className="px-3.5 sm:px-4 py-2 rounded-xl bg-gradient-to-l from-red-600 via-rose-500 to-amber-500 hover:from-red-500 hover:to-amber-400 text-white text-xs sm:text-sm font-black shadow-lg cursor-pointer flex items-center gap-1.5"
+            >
+              <Play className="w-4 h-4 fill-current" />
+              <span>ابدأ القصة</span>
+            </button>
+          )}
+          <button
+            onClick={handleConfirmHero}
+            className="px-3.5 sm:px-4 py-2 rounded-xl bg-gradient-to-l from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white text-xs sm:text-sm font-black shadow-lg cursor-pointer flex items-center gap-1.5"
+          >
+            <span>اختيار المهمة</span>
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       {/* Middle: Left Hero Story & Right Hero Stats */}
@@ -1659,6 +1720,7 @@ export const GameHud: React.FC<{
   onDescend: (active: boolean) => void;
   onOpenTacticalMap?: () => void;
   onToggleAim?: () => void;
+  onSkipIntro?: () => void;
 }> = ({
   hud,
   muted,
@@ -1682,6 +1744,7 @@ export const GameHud: React.FC<{
   onDescend,
   onOpenTacticalMap,
   onToggleAim,
+  onSkipIntro,
 }) => {
   const hero = HEROES[hud.heroId];
   const hpPct = Math.max(0, Math.min(100, (hud.hp / Math.max(1, hud.maxHp)) * 100));
@@ -1770,7 +1833,25 @@ export const GameHud: React.FC<{
       )}
 
       {/* Tactical Over-the-Shoulder Aiming Reticle & Target Lock-On Overlay */}
-      {hud.isAiming && <AimingReticleOverlay hud={hud} heroColor={hero.accentHex} />}
+      {hud.isAiming && !hud.introActive && (
+        <AimingReticleOverlay hud={hud} heroColor={hero.accentHex} />
+      )}
+
+      {/* Live Story Radio Dialogue Subtitle Overlay */}
+      {hud.storyDialogue && !hud.introActive && (
+        <StoryDialogueHud dialogue={hud.storyDialogue} heroColor={hero.accentHex} />
+      )}
+
+      {/* Epic Mission Opening Fly-In Cinematic Overlay */}
+      {hud.introActive && (
+        <IntroCinematicOverlay
+          title={hud.introTitle ?? ""}
+          subtitle={hud.introSubtitle ?? ""}
+          chapterLabel={hud.introChapterLabel ?? ""}
+          dialogue={hud.storyDialogue ?? null}
+          onSkip={() => onSkipIntro?.()}
+        />
+      )}
 
       {/* TOP HUD */}
       <div className="flex flex-col gap-1.5 sm:gap-2">
@@ -2562,6 +2643,107 @@ const AimingReticleOverlay: React.FC<{
           </div>
         </div>
       )}
+    </div>
+  );
+};
+
+/* ==================== STORY RADIO DIALOGUE HUD ==================== */
+const StoryDialogueHud: React.FC<{
+  dialogue: NonNullable<HudState["storyDialogue"]>;
+  heroColor: string;
+}> = ({ dialogue, heroColor }) => {
+  const palette =
+    dialogue.mood === "villain"
+      ? { border: "border-rose-500/65", badge: "bg-rose-600/30 text-rose-200 border-rose-400/50", dot: "bg-rose-500" }
+      : dialogue.mood === "alert"
+      ? { border: "border-amber-400/65", badge: "bg-amber-500/25 text-amber-200 border-amber-400/50", dot: "bg-amber-400" }
+      : dialogue.mood === "hero"
+      ? { border: "border-emerald-400/65", badge: "bg-emerald-500/25 text-emerald-200 border-emerald-400/50", dot: "bg-emerald-400" }
+      : { border: "border-sky-400/65", badge: "bg-sky-500/25 text-sky-200 border-sky-400/50", dot: "bg-sky-400" };
+
+  return (
+    <div
+      dir="rtl"
+      className="fixed bottom-24 sm:bottom-28 left-1/2 -translate-x-1/2 z-30 w-[min(92vw,540px)] pointer-events-none select-none"
+    >
+      <div
+        className={`rounded-2xl border ${palette.border} bg-slate-950/88 backdrop-blur-md px-4 py-2.5 shadow-2xl space-y-1`}
+        style={dialogue.mood === "hero" ? { borderColor: heroColor } : undefined}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className={`w-2 h-2 rounded-full ${palette.dot} animate-pulse shrink-0`} />
+            <span className="text-xs sm:text-sm font-black text-white truncate">
+              {dialogue.speaker}
+            </span>
+          </div>
+          <span className={`px-2 py-0.5 rounded-full border text-[9px] font-black shrink-0 ${palette.badge}`}>
+            {dialogue.role}
+          </span>
+        </div>
+        <p className="text-[11px] sm:text-xs text-slate-200 leading-relaxed font-medium">
+          “{dialogue.text}”
+        </p>
+      </div>
+    </div>
+  );
+};
+
+/* ==================== EPIC INTRO CINEMATIC OVERLAY ==================== */
+const IntroCinematicOverlay: React.FC<{
+  title: string;
+  subtitle: string;
+  chapterLabel: string;
+  dialogue: HudState["storyDialogue"];
+  onSkip: () => void;
+}> = ({ title, subtitle, chapterLabel, dialogue, onSkip }) => {
+  return (
+    <div
+      dir="rtl"
+      className="fixed inset-0 z-[75] pointer-events-auto flex flex-col justify-between select-none"
+    >
+      {/* Top Cinema Letterbox Bar */}
+      <div className="bg-black/95 h-16 sm:h-20 border-b border-sky-400/20 px-4 sm:px-8 flex items-center justify-between">
+        <div className="space-y-0.5">
+          <div className="text-[10px] sm:text-xs font-black text-amber-300 tracking-wide">
+            {chapterLabel}
+          </div>
+          <div className="text-xs sm:text-sm font-bold text-slate-300">
+            إرسال قصصي مباشر · مانهاتن
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onSkip}
+          className="px-4 py-2 rounded-xl border border-white/25 bg-white/10 hover:bg-white/20 text-xs sm:text-sm font-black text-white transition cursor-pointer"
+        >
+          تخطي المشهد (Space)
+        </button>
+      </div>
+
+      {/* Dramatic Center Title Card */}
+      <div className="px-4 text-center space-y-2 drop-shadow-[0_4px_24px_rgba(0,0,0,0.95)]">
+        <h2 className="text-3xl sm:text-5xl font-black text-white tracking-tight">
+          {title}
+        </h2>
+        <p className="text-xs sm:text-base text-sky-200 max-w-2xl mx-auto font-bold">
+          {subtitle}
+        </p>
+      </div>
+
+      {/* Bottom Cinema Letterbox Bar with Radio Briefing */}
+      <div className="bg-black/95 min-h-[5.5rem] sm:min-h-[6.5rem] border-t border-sky-400/20 px-4 sm:px-8 py-3 flex items-center justify-center">
+        {dialogue && (
+          <div className="max-w-3xl text-center space-y-1">
+            <div className="text-[11px] sm:text-xs font-black text-sky-300">
+              {dialogue.speaker} · <span className="text-amber-300">{dialogue.role}</span>
+            </div>
+            <p className="text-xs sm:text-sm text-slate-100 leading-relaxed font-medium">
+              “{dialogue.text}”
+            </p>
+          </div>
+        )}
+      </div>
     </div>
   );
 };

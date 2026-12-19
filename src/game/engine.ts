@@ -21,6 +21,7 @@ import {
 } from "./models";
 import {
   CHAPTERS,
+  CHAPTER_STORY_BEATS,
   ComboRank,
   Difficulty,
   EnterableInteriorDef,
@@ -35,6 +36,7 @@ import {
   MissionDef,
   MobileSettings,
   SECTORS,
+  StoryDialogueState,
   isMobileDevice,
   loadMobileSettings,
 } from "./types";
@@ -93,6 +95,7 @@ interface EnemyEntity {
   sniperLockTimer?: number;
   sniperLocked?: boolean;
   bankAngle?: number;
+  baseScale: number;
 }
 
 interface AllyEntity {
@@ -250,9 +253,16 @@ export class AvengersGameEngine {
   private missionElapsed = 0;
   private missionTimeLimit = 180;
   private previewZoomTimer = 0;
-  private cutsceneMode: "none" | "chapter" | "finale" = "none";
+  private cutsceneMode: "none" | "chapter" | "finale" | "intro" = "none";
   private cutsceneSquadGroup = new THREE.Group();
   private cutsceneSquadRigs: CharacterRig[] = [];
+  private introTimer = 0;
+  private introDuration = 5.2;
+  private introTitle: string | null = null;
+  private introSubtitle: string | null = null;
+  private introChapterLabel: string | null = null;
+  private storyDialogue: StoryDialogueState | null = null;
+  private storyDialogueTimer = 0;
 
   // Player Physics & Combat State
   private px = 0;
@@ -705,6 +715,10 @@ export class AvengersGameEngine {
   private onKeyDown = (e: KeyboardEvent) => {
     const code = e.code;
     if (code === "Escape") {
+      if (this.cutsceneMode === "intro") {
+        this.skipIntroCutscene();
+        return;
+      }
       if (this.gameState === "PLAYING") {
         if (this.isAiming) {
           this.setAimMode(false);
@@ -718,6 +732,13 @@ export class AvengersGameEngine {
     }
 
     if (this.gameState !== "PLAYING") return;
+    if (this.cutsceneMode === "intro") {
+      if (code === "Space" || code === "Enter") {
+        e.preventDefault();
+        this.skipIntroCutscene();
+      }
+      return;
+    }
     if (
       ["Space", "Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(code)
     ) {
@@ -1041,6 +1062,10 @@ export class AvengersGameEngine {
 
   public endChapterCutscene() {
     this.cutsceneMode = "none";
+    this.introTimer = 0;
+    this.introTitle = null;
+    this.introSubtitle = null;
+    this.introChapterLabel = null;
     this.cutsceneSquadGroup.clear();
     this.cutsceneSquadRigs = [];
     if (this.worldEnv) {
@@ -1054,6 +1079,41 @@ export class AvengersGameEngine {
       this.rimLight.color.setHex(this.worldEnv.rimColor);
       this.rimLight.intensity = this.worldEnv.rimIntensity;
     }
+  }
+
+  public showStoryDialogue(dialogue: StoryDialogueState, duration = 6.0) {
+    this.storyDialogue = dialogue;
+    this.storyDialogueTimer = duration;
+    this.emitHud();
+  }
+
+  public startIntroCutscene() {
+    const m = this.currentMission;
+    const script = CHAPTER_STORY_BEATS[m.chapter] || CHAPTER_STORY_BEATS[1];
+    this.cutsceneMode = "intro";
+    this.introTimer = this.introDuration;
+    this.introTitle = script.introTitle;
+    this.introSubtitle = script.introSubtitle;
+    this.introChapterLabel = `المهمة ${String(m.id).padStart(3, "0")} / 120 · ${m.title}`;
+    this.showStoryDialogue(script.briefing, 5.4);
+    this.audio.playPlasmaBurst();
+  }
+
+  public skipIntroCutscene() {
+    if (this.cutsceneMode !== "intro") return;
+    this.cutsceneMode = "none";
+    this.introTimer = 0;
+    this.introTitle = null;
+    this.introSubtitle = null;
+    this.introChapterLabel = null;
+    this.audio.playClick();
+    // Place camera briskly behind the hero so transition feels instantaneous
+    this.camera.position.set(
+      this.px - Math.sin(this.camYaw) * 6.4,
+      this.py + 3.2,
+      this.pz - Math.cos(this.camYaw) * 6.4
+    );
+    this.emitHud();
   }
 
   public applyGreenRestorationLighting() {
@@ -1132,8 +1192,15 @@ export class AvengersGameEngine {
 
     this.setupMissionEntities(this.px, this.pz);
     this.setState("PLAYING");
+    const script = CHAPTER_STORY_BEATS[this.currentMission.chapter] || CHAPTER_STORY_BEATS[1];
+    const shouldPlayIntro = resetPos && (this.currentMission.id === 1 || this.currentMission.id % 20 === 1 || this.currentMission.isBossMission);
+    if (shouldPlayIntro) {
+      this.startIntroCutscene();
+    } else {
+      this.showStoryDialogue(script.briefing, 5.5);
+    }
     this.showBanner(
-      `الفصل ${this.currentMission.chapter} (${this.currentMission.chapterName}) — استكشف الموقع وتتبع الإشارة`,
+      `الفصل ${this.currentMission.chapter} (${this.currentMission.chapterName}) — ${this.currentMission.title}`,
       4.0
     );
     this.emitHud();
@@ -1467,6 +1534,8 @@ export class AvengersGameEngine {
         this.nextZoneCoord = { x: nextWp.x, z: nextWp.z, name: nextWp.label };
         this.spawnStoryBeacon(nextWp);
         this.showBanner(wp.discoveryBanner, 3.8);
+        const script = CHAPTER_STORY_BEATS[this.currentMission.chapter] || CHAPTER_STORY_BEATS[1];
+        this.showStoryDialogue(script.clueReveal, 6.2);
       } else {
         this.showBanner(wp.discoveryBanner, 3.4);
         this.triggerStoryCombatEncounter(wp.x, wp.z);
@@ -1484,6 +1553,11 @@ export class AvengersGameEngine {
     }
     this.addShake(0.08);
     this.audio.playHeavySlam();
+    const script = CHAPTER_STORY_BEATS[this.currentMission.chapter] || CHAPTER_STORY_BEATS[1];
+    this.showStoryDialogue(
+      this.currentMission.isBossMission ? script.bossReveal : script.ambushCall,
+      5.8
+    );
     this.setupCombatEncounterAt(cx, cz);
     this.emitHud();
   }
@@ -1847,6 +1921,7 @@ export class AvengersGameEngine {
       sniperLockTimer: 0,
       sniperLocked: false,
       bankAngle: 0,
+      baseScale: 1,
     });
   }
 
@@ -2351,6 +2426,13 @@ export class AvengersGameEngine {
     const autoTarget = this.findAutoTarget(isRangedHero ? 75 : 20);
     this.faceEnemyIfAuto(autoTarget);
 
+    // Subtle kinetic melee lunge forward on light combo attacks for meaty combat feel
+    if (!isRangedHero && !this.isFlying) {
+      const lungeSpeed = this.comboStep === 3 ? 11.5 : 6.2;
+      this.pvx += Math.sin(this.pRotY) * lungeSpeed;
+      this.pvz += Math.cos(this.pRotY) * lungeSpeed;
+    }
+
     if (isRangedHero) {
       const rangeSpeed = this.currentHeroId === "hawkeye" ? 50 : 38;
       this.spawnPlayerProjectile(def.toolKind, dmg * 0.92, rangeSpeed, {
@@ -2364,6 +2446,12 @@ export class AvengersGameEngine {
       });
     }
 
+    // Crisp directional slash ribbon right in front of the hero on every strike!
+    const atkColor = parseInt(def.accentHex.replace("#", ""), 16) || 0x38bdf8;
+    if (!isRangedHero) {
+      this.spawnSlashRibbonVfx(atkColor, this.comboStep === 3 ? 2.9 : 2.1, this.comboStep === 2 ? -0.55 : 0.55);
+    }
+
     // Also run close-range melee hit check so fighting up close always feels crisp
     const reach = def.reach * this.reachMultiplier;
     this.performMeleeCone(dmg, reach, 1.85, this.comboStep === 3 ? 9 : 4);
@@ -2374,11 +2462,12 @@ export class AvengersGameEngine {
     this.faceEnemyIfAuto(this.findAutoTarget(70));
     const def = HEROES[this.currentHeroId];
     this.heavyCooldown = this.heavyMaxCooldown;
-    this.attackAnimTimer = 0.42;
+    this.attackAnimTimer = 0.44;
     this.attackKind = "heavy";
     this.audio.playHeavySlam();
     this.addShake(0.14);
     this.hitStopTimer = Math.max(this.hitStopTimer, 0.065);
+    this.spawnSlashRibbonVfx(parseInt(def.accentHex.replace("#", ""), 16) || 0xf59e0b, 3.6, 0);
 
     const hulkMissingHpMult =
       this.currentHeroId === "hulk" ? 1 + (1 - this.hp / Math.max(1, this.maxHp)) * 1.0 : 1;
@@ -3616,9 +3705,15 @@ export class AvengersGameEngine {
     this.rage = Math.min(this.maxRage, this.rage + (5.5 + passiveRageBonus) * this.rageGainMultiplier);
     this.audio.playFleshHit(dmg > 50);
 
+    // Visceral hero-accented hit-impact spark burst & enemy recoil flash!
+    const impactColor = parseInt(HEROES[this.currentHeroId].accentHex.replace("#", ""), 16) || 0xfacc15;
+    this.spawnHitImpactVfx(e.x, this.getEnemyChestY(e), e.z, impactColor, rawDamage >= 45 || e.isBoss);
+    const bs = e.baseScale || 1;
+    e.rig.group.scale.set(bs * 1.12, bs * 0.9, bs * 1.12);
+
     if (rawDamage >= 45 || knockback >= 11 || e.isBoss) {
-      this.hitStopTimer = Math.max(this.hitStopTimer, 0.07);
-      this.addShake(e.isBoss ? 0.16 : 0.11);
+      this.hitStopTimer = Math.max(this.hitStopTimer, 0.072);
+      this.addShake(e.isBoss ? 0.17 : 0.12);
     }
 
     if (e.rig.hpBarGroup && e.rig.hpBarFill) {
@@ -3827,6 +3922,55 @@ export class AvengersGameEngine {
     this.vfx.push({ mesh: pillar, life: dur, maxLife: dur, fade: true });
   }
 
+  private spawnHitImpactVfx(x: number, y: number, z: number, color: number, heavy: boolean) {
+    const core = new THREE.Mesh(
+      new THREE.SphereGeometry(heavy ? 0.65 : 0.38, 8, 6),
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.95,
+        depthWrite: false,
+      })
+    );
+    core.position.set(x, y, z);
+    this.vfxContainer.add(core);
+    this.vfx.push({ mesh: core, life: 0.16, maxLife: 0.16, growSpeed: heavy ? 7 : 4.5, fade: true });
+
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(heavy ? 0.75 : 0.45, 0.08, 6, 16),
+      new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.9,
+        depthWrite: false,
+      })
+    );
+    ring.position.set(x, y, z);
+    ring.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, 0);
+    this.vfxContainer.add(ring);
+    this.vfx.push({ mesh: ring, life: 0.24, maxLife: 0.24, growSpeed: heavy ? 11 : 7, fade: true });
+  }
+
+  private spawnSlashRibbonVfx(color: number, radius: number, tiltZ: number) {
+    const arc = new THREE.Mesh(
+      new THREE.TorusGeometry(radius, 0.11, 6, 20, Math.PI * 0.85),
+      new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.88,
+        depthWrite: false,
+      })
+    );
+    const fx = Math.sin(this.pRotY);
+    const fz = Math.cos(this.pRotY);
+    arc.position.set(this.px + fx * 1.15, this.py + 1.35, this.pz + fz * 1.15);
+    arc.rotation.y = this.pRotY - Math.PI * 0.42;
+    arc.rotation.x = Math.PI / 2;
+    arc.rotation.z = tiltZ;
+    this.vfxContainer.add(arc);
+    this.vfx.push({ mesh: arc, life: 0.2, maxLife: 0.2, growSpeed: 3.5, fade: true });
+  }
+
   private showBanner(text: string, duration: number = 2.5) {
     this.bannerText = text;
     this.bannerTimer = duration;
@@ -3858,11 +4002,49 @@ export class AvengersGameEngine {
     this.updateRooftopCharacters(dt);
     this.updateSkyPatrols(dt);
 
+    if (this.storyDialogueTimer > 0) {
+      this.storyDialogueTimer -= dt;
+      if (this.storyDialogueTimer <= 0) {
+        this.storyDialogue = null;
+      }
+    }
+
     if (this.gameState === "TITLE_MENU") {
       if (this.previewZoomTimer > 0) {
         this.previewZoomTimer = Math.max(0, this.previewZoomTimer - dt);
       }
       this.updateTitlePreviewCamera();
+    } else if (this.cutsceneMode === "intro") {
+      this.introTimer -= dt;
+      const progress = THREE.MathUtils.clamp(1 - this.introTimer / this.introDuration, 0, 1);
+      // Dramatic high Manhattan skyline sweep swooping right behind the hero!
+      const ease = 1 - Math.pow(1 - progress, 3);
+      const startAngle = this.camYaw + Math.PI * 0.92;
+      const endAngle = this.camYaw + Math.PI;
+      const ang = THREE.MathUtils.lerp(startAngle, endAngle, ease);
+      const camDist = THREE.MathUtils.lerp(42, 6.6, ease);
+      const camHeight = THREE.MathUtils.lerp(28, 3.0, ease);
+      const targetX = this.px + Math.sin(ang) * camDist;
+      const targetZ = this.pz + Math.cos(ang) * camDist;
+      const targetY = this.py + camHeight;
+      this.camera.position.lerp(new THREE.Vector3(targetX, targetY, targetZ), Math.min(1, dt * 6));
+      this.camera.lookAt(
+        this.px + Math.sin(this.camYaw) * THREE.MathUtils.lerp(18, 2.2, ease),
+        this.py + THREE.MathUtils.lerp(4.2, 1.55, ease),
+        this.pz + Math.cos(this.camYaw) * THREE.MathUtils.lerp(18, 2.2, ease)
+      );
+      if (this.playerRig) {
+        this.applyBiomechanicsPose(this.playerRig, 0, false, false, 0, "none");
+      }
+      this.updateVfx(dt);
+      this.hudThrottle += dt;
+      if (this.hudThrottle >= 0.08) {
+        this.hudThrottle = 0;
+        this.emitHud();
+      }
+      if (this.introTimer <= 0) {
+        this.skipIntroCutscene();
+      }
     } else if (this.cutsceneMode !== "none") {
       for (const sRig of this.cutsceneSquadRigs) {
         this.applyBiomechanicsPose(sRig, 0, false, false, 0, "none");
@@ -4623,20 +4805,42 @@ export class AvengersGameEngine {
     landingEnv = 0
   ) {
     const t = this.animTime;
+    const isPlayerRig = rig === this.playerRig;
     const isMoving = speed > 0.6;
     const stride = isMoving ? Math.sin(t * 11) * 0.72 : 0;
     const isSpiderRig = Boolean(rig.wings?.some((w) => w.userData?.isWebWing));
+    const isBatRig = Boolean(rig.wings?.some((w) => w.userData?.isBatWing));
 
-    // Reset auxiliary joints before applying state pose
+    // Cache & restore torso baseY so idle breathing never drifts permanently
+    let baseTorsoY = 0;
+    if (rig.torsoGroup) {
+      if (rig.torsoGroup.userData.baseY === undefined) {
+        rig.torsoGroup.userData.baseY = rig.torsoGroup.position.y;
+      }
+      baseTorsoY = rig.torsoGroup.userData.baseY as number;
+      rig.torsoGroup.position.y = baseTorsoY;
+    }
+
+    // Reset ALL joints before applying state pose so limbs/head never stay stuck
     rig.bodyPivot.position.y = 0;
     rig.bodyPivot.rotation.x = 0;
+    rig.bodyPivot.rotation.y = 0;
     rig.bodyPivot.rotation.z = 0;
+    rig.leftArm.rotation.x = 0;
+    rig.rightArm.rotation.x = 0;
     rig.leftArm.rotation.z = 0;
     rig.rightArm.rotation.z = 0;
+    rig.leftLeg.rotation.x = 0;
+    rig.rightLeg.rotation.x = 0;
     if (rig.leftElbow) rig.leftElbow.rotation.x = 0;
     if (rig.rightElbow) rig.rightElbow.rotation.x = 0;
     if (rig.leftKnee) rig.leftKnee.rotation.x = 0;
     if (rig.rightKnee) rig.rightKnee.rotation.x = 0;
+    if (rig.headGroup) {
+      rig.headGroup.rotation.x = 0;
+      rig.headGroup.rotation.y = 0;
+      rig.headGroup.rotation.z = 0;
+    }
     if (rig.cape) {
       rig.cape.scale.x = 1;
       rig.cape.rotation.z = 0;
@@ -4646,6 +4850,10 @@ export class AvengersGameEngine {
         if (w.userData?.isWebWing) {
           w.visible = false;
           w.scale.setScalar(0.1);
+        } else if (w.userData?.isBatWing) {
+          w.visible = false;
+          w.rotation.y = 0;
+          w.rotation.z = 0;
         } else {
           w.rotation.y = (idx === 0 ? -1 : 1) * 0.12;
           w.rotation.z = 0;
@@ -4653,7 +4861,7 @@ export class AvengersGameEngine {
       });
     }
 
-    if (wallClimbing) {
+    if (wallClimbing && isPlayerRig) {
       const crawling = Math.abs(this.pvy) > 0.8 || isMoving;
       const crawlCycle = crawling ? Math.sin(t * 16) : 0;
       rig.bodyPivot.rotation.x = -0.18;
@@ -4663,6 +4871,18 @@ export class AvengersGameEngine {
       rig.rightLeg.rotation.x = -0.45 + crawlCycle * 0.55;
       if (rig.leftKnee) rig.leftKnee.rotation.x = 0.55 + crawlCycle * 0.25;
       if (rig.rightKnee) rig.rightKnee.rotation.x = 0.55 - crawlCycle * 0.25;
+    } else if (airborne && !isPlayerRig) {
+      // Dedicated mystic hover pose for hovering enemies (cultist) & NPCs — never inherit player flight state
+      const floatWave = Math.sin(t * 3.8) * 0.12;
+      rig.bodyPivot.rotation.x = 0.08 + Math.min(0.24, speed * 0.02);
+      rig.leftArm.rotation.x = -0.5 + floatWave;
+      rig.rightArm.rotation.x = -0.5 - floatWave;
+      rig.leftArm.rotation.z = -0.22;
+      rig.rightArm.rotation.z = 0.22;
+      if (rig.leftElbow) rig.leftElbow.rotation.x = -0.45;
+      if (rig.rightElbow) rig.rightElbow.rotation.x = -0.45;
+      rig.leftLeg.rotation.x = 0.2;
+      rig.rightLeg.rotation.x = -0.12;
     } else if (airborne) {
       const speedNorm = THREE.MathUtils.clamp(speed / 18, 0, 1);
       const hoverBob = Math.sin(t * 3.6) * 0.085 * (1 - speedNorm * 0.65);
@@ -4704,7 +4924,7 @@ export class AvengersGameEngine {
         rig.rightLeg.rotation.x = 0.22 + Math.cos(t * 4.2) * 0.05;
         if (rig.leftKnee) rig.leftKnee.rotation.x = 0.98;
         if (rig.rightKnee) rig.rightKnee.rotation.x = 0.24;
-      } else if (this.currentHeroId === "batman") {
+      } else if (isBatRig) {
         // Batman dramatic Bat-Cape Glide
         rig.bodyPivot.rotation.x = 0.92;
         rig.leftArm.rotation.x = -0.35;
@@ -4765,12 +4985,16 @@ export class AvengersGameEngine {
             w.scale.set(span, span, 1);
             w.rotation.y = (idx === 0 ? -1 : 1) * (0.24 + Math.sin(t * 13) * 0.1);
             w.rotation.z = (idx === 0 ? -1 : 1) * (Math.sin(t * 11) * 0.08);
+          } else if (w.userData?.isBatWing) {
+            w.visible = true;
+            w.rotation.y = (idx === 0 ? -1 : 1) * (0.18 + Math.sin(t * 6) * 0.06);
+            w.rotation.z = (idx === 0 ? -1 : 1) * 0.05;
           } else {
             w.rotation.y = (idx === 0 ? -1 : 1) * (0.35 + Math.sin(t * 10) * 0.14);
           }
         });
       }
-    } else if (isFalling) {
+    } else if (isFalling && isPlayerRig) {
       if (isSpiderRig) {
         // Spider-Man acrobatic tucked mid-air spider dive / leap
         const diveRatio = THREE.MathUtils.clamp(-this.pvy / 24, 0, 1);
@@ -4823,8 +5047,16 @@ export class AvengersGameEngine {
         rig.rightLeg.rotation.x = 0.22 + Math.sin(t * 12) * 0.14 * fallRatio;
         if (rig.leftKnee) rig.leftKnee.rotation.x = 0.78;
         if (rig.rightKnee) rig.rightKnee.rotation.x = 0.48;
+        if (isBatRig && rig.wings) {
+          rig.wings.forEach((w, idx) => {
+            if (w.userData?.isBatWing) {
+              w.visible = true;
+              w.rotation.y = (idx === 0 ? -1 : 1) * 0.16;
+            }
+          });
+        }
       }
-    } else if (landingEnv > 0.01) {
+    } else if (landingEnv > 0.01 && isPlayerRig) {
       // Superhero 3-point impact landing & crouch recovery
       const heavy = this.landingIntensity >= 0.55;
       rig.bodyPivot.position.y = -(heavy ? 0.44 : 0.2) * landingEnv;
@@ -4854,34 +5086,93 @@ export class AvengersGameEngine {
       }
     }
 
-    if (guarding && !wallClimbing) {
+    if (guarding && !(wallClimbing && isPlayerRig)) {
       rig.leftArm.rotation.x = -1.15;
       rig.leftArm.rotation.z = 0.45;
       rig.rightArm.rotation.x = -1.0;
-    } else if (!airborne && !isFalling && landingEnv <= 0.01) {
-      rig.leftArm.rotation.z = 0;
     }
 
     if (atkTimer > 0) {
-      const swing = Math.sin((atkTimer / 0.35) * Math.PI);
-      if (atkKind === "heavy" || atkKind === "signature" || atkKind === "finisher") {
-        rig.rightArm.rotation.x = -2.2 * swing;
-        rig.leftArm.rotation.x = -1.8 * swing;
+      if (atkKind === "heavy" || atkKind === "finisher") {
+        // Explosive wind-up -> crushing double-arm slam!
+        const p = THREE.MathUtils.clamp(1 - atkTimer / 0.44, 0, 1);
+        if (p < 0.35) {
+          const w = p / 0.35;
+          rig.bodyPivot.rotation.x = -0.26 * w;
+          rig.bodyPivot.position.y = 0.08 * w;
+          rig.rightArm.rotation.x = -2.85 * w;
+          rig.leftArm.rotation.x = -2.65 * w;
+          rig.rightArm.rotation.z = 0.32 * w;
+          rig.leftArm.rotation.z = -0.32 * w;
+        } else {
+          const slam = THREE.MathUtils.clamp((p - 0.35) / 0.65, 0, 1);
+          const sCurve = Math.sin(slam * Math.PI);
+          rig.bodyPivot.rotation.x = 0.48 * sCurve;
+          rig.bodyPivot.position.y = -0.26 * sCurve;
+          rig.rightArm.rotation.x = THREE.MathUtils.lerp(-2.85, -0.55, Math.min(1, slam * 1.6));
+          rig.leftArm.rotation.x = THREE.MathUtils.lerp(-2.65, -0.65, Math.min(1, slam * 1.6));
+          if (rig.leftKnee) rig.leftKnee.rotation.x = 0.65 * sCurve;
+          if (rig.rightKnee) rig.rightKnee.rotation.x = 0.42 * sCurve;
+        }
+      } else if (atkKind === "signature") {
+        // Heroic dual-beam / missile lock-on brace stance!
+        const brace = Math.sin(Math.min(1, atkTimer / 0.5) * Math.PI);
+        rig.bodyPivot.rotation.x = 0.16 * brace;
+        rig.rightArm.rotation.x = -1.58 * brace;
+        rig.leftArm.rotation.x = -1.58 * brace;
+        rig.rightArm.rotation.z = 0.28 * brace;
+        rig.leftArm.rotation.z = -0.28 * brace;
+        if (rig.rightElbow) rig.rightElbow.rotation.x = -0.18 * brace;
+        if (rig.leftElbow) rig.leftElbow.rotation.x = -0.18 * brace;
+      } else if (atkKind === "throw") {
+        // Dynamic torso whip & right-arm follow-through throw
+        const p = THREE.MathUtils.clamp(1 - atkTimer / 0.28, 0, 1);
+        rig.bodyPivot.rotation.y = THREE.MathUtils.lerp(-0.52, 0.46, p);
+        rig.rightArm.rotation.x = THREE.MathUtils.lerp(-2.45, -0.85, p);
+        rig.leftArm.rotation.x = 0.35 * (1 - p);
       } else {
-        rig.rightArm.rotation.x = -1.85 * swing;
+        // Crisp 3-hit alternating combo choreography!
+        const p = THREE.MathUtils.clamp(1 - atkTimer / 0.26, 0, 1);
+        const snap = Math.sin(p * Math.PI);
+        const step = isPlayerRig ? this.comboStep : 1;
+        if (step === 1) {
+          // Right Cross Slash + Torso Twist
+          rig.bodyPivot.rotation.y = THREE.MathUtils.lerp(-0.35, 0.42, p) * snap;
+          rig.bodyPivot.rotation.x = 0.18 * snap;
+          rig.rightArm.rotation.x = -1.95 * snap;
+          rig.rightArm.rotation.z = 0.38 * snap;
+          if (rig.rightElbow) rig.rightElbow.rotation.x = -0.25 * snap;
+          rig.leftArm.rotation.x = 0.55 * snap;
+        } else if (step === 2) {
+          // Left Hook / Backhand Sweep + Opposite Twist
+          rig.bodyPivot.rotation.y = THREE.MathUtils.lerp(0.38, -0.45, p) * snap;
+          rig.bodyPivot.rotation.x = 0.16 * snap;
+          rig.leftArm.rotation.x = -1.95 * snap;
+          rig.leftArm.rotation.z = -0.45 * snap;
+          if (rig.leftElbow) rig.leftElbow.rotation.x = -0.3 * snap;
+          rig.rightArm.rotation.x = 0.48 * snap;
+        } else {
+          // Step 3: Explosive Spinning Finisher Strike!
+          rig.bodyPivot.rotation.y = p * Math.PI * 1.15;
+          rig.bodyPivot.rotation.x = 0.32 * snap;
+          rig.rightArm.rotation.x = -2.25 * snap;
+          rig.leftArm.rotation.x = -2.0 * snap;
+          rig.rightArm.rotation.z = 0.55 * snap;
+          rig.leftArm.rotation.z = -0.55 * snap;
+        }
       }
     }
 
     if (rig.cape) {
       const speedNorm = THREE.MathUtils.clamp(speed / 18, 0, 1);
-      const fallRatio = isFalling ? THREE.MathUtils.clamp(-this.pvy / 24, 0, 1) : 0;
+      const fallRatio = isFalling && isPlayerRig ? THREE.MathUtils.clamp(-this.pvy / 24, 0, 1) : 0;
       // Compute backward-kicking leg angle so shoulder-pivoted cape ALWAYS stays behind torso & legs
       const backLegAngle = Math.max(rig.leftLeg.rotation.x, rig.rightLeg.rotation.x, 0);
       const baseCapePitch = airborne
         ? 0.24 + speedNorm * 0.56 + Math.sin(t * (10 + speedNorm * 8)) * 0.08
-        : isFalling
+        : isFalling && isPlayerRig
         ? 0.52 + fallRatio * 0.42 + Math.sin(t * 16) * 0.09
-        : landingEnv > 0.01
+        : landingEnv > 0.01 && isPlayerRig
         ? 0.34 * landingEnv + 0.16
         : 0.14 + (isMoving ? 0.22 + Math.sin(t * 10) * 0.05 : 0);
 
@@ -4890,9 +5181,10 @@ export class AvengersGameEngine {
         0.14,
         1.24
       );
-      rig.cape.rotation.z = airborne
-        ? THREE.MathUtils.clamp(-this.flightBank * 0.35, -0.22, 0.22) + Math.sin(t * 8) * 0.04
-        : 0;
+      rig.cape.rotation.z =
+        airborne && isPlayerRig
+          ? THREE.MathUtils.clamp(-this.flightBank * 0.35, -0.22, 0.22) + Math.sin(t * 8) * 0.04
+          : 0;
 
       // Subtle wind wave exclusively toward -Z (never positive Z into hero torso/legs)
       const basePos = rig.cape.geometry.userData.capeBasePos as Float32Array | undefined;
@@ -4915,7 +5207,7 @@ export class AvengersGameEngine {
 
     // Dynamic thruster flames for flying heroes & ironman boot repulsors
     if (rig.thrusterFlames && rig.thrusterFlames.length > 0) {
-      const activeJet = airborne || isFalling;
+      const activeJet = airborne || (isFalling && isPlayerRig);
       const speedNorm = THREE.MathUtils.clamp(speed / 18, 0, 1);
       for (let i = 0; i < rig.thrusterFlames.length; i++) {
         const flame = rig.thrusterFlames[i];
@@ -4927,10 +5219,10 @@ export class AvengersGameEngine {
       }
     }
 
-    // Subtle organic idle breathing & head scan
-    if (!isMoving && !airborne && !isFalling && atkTimer <= 0 && !wallClimbing && rig.torsoGroup) {
+    // Subtle organic idle breathing & head scan (absolute offset from baseTorsoY, never += drift)
+    if (!isMoving && !airborne && !(isFalling && isPlayerRig) && atkTimer <= 0 && !(wallClimbing && isPlayerRig) && rig.torsoGroup) {
       const breath = Math.sin(t * 2.2) * 0.018;
-      rig.torsoGroup.position.y += breath;
+      rig.torsoGroup.position.y = baseTorsoY + breath;
       if (rig.headGroup) {
         rig.headGroup.rotation.y = Math.sin(t * 0.9) * 0.06;
         rig.headGroup.rotation.x = Math.sin(t * 2.2) * 0.025;
@@ -4940,6 +5232,12 @@ export class AvengersGameEngine {
 
   private updateEnemies(dt: number) {
     for (const e of [...this.enemies]) {
+      // Smoothly restore hit-recoil squash for ALL enemy types (flying, perched, frozen, ground)
+      const bs = e.baseScale || 1;
+      e.rig.group.scale.x = THREE.MathUtils.lerp(e.rig.group.scale.x, bs, Math.min(1, dt * 14));
+      e.rig.group.scale.y = THREE.MathUtils.lerp(e.rig.group.scale.y, bs, Math.min(1, dt * 14));
+      e.rig.group.scale.z = THREE.MathUtils.lerp(e.rig.group.scale.z, bs, Math.min(1, dt * 14));
+
       if (e.burnTimer > 0) {
         e.burnTimer -= dt;
         e.hp -= 12 * dt;
@@ -5085,10 +5383,11 @@ export class AvengersGameEngine {
         e.rig.group.position.set(e.x, e.y, e.z);
         e.rig.group.rotation.y = e.rotY;
 
-        // Aim sniper arms & rifle smoothly toward player
+        // Aim sniper arms & rifle smoothly toward player, with stagger recoil
         const dy = this.py + 1.2 - (e.y + 1.5);
         const dist3D = Math.hypot(dx, dy, dz);
         const aimPitch = THREE.MathUtils.clamp(-Math.atan2(dy, Math.max(0.1, dist)), -0.85, 0.95);
+        e.rig.bodyPivot.rotation.x = e.staggerTimer > 0 ? -0.18 : 0;
         e.rig.rightArm.rotation.x = -1.45 + aimPitch;
         e.rig.leftArm.rotation.x = -1.2 + aimPitch;
         if (e.rig.weaponProp) {
@@ -5334,6 +5633,7 @@ export class AvengersGameEngine {
           this.audio.playOrbPickup();
           this.showBanner("تم تأمين عالم شيلد! دافع عنه حتى انتهاء الغزو", 2.5);
         }
+        this.applyBiomechanicsPose(a.rig, 0, false, false, 0, "none");
         continue;
       }
 
@@ -5640,16 +5940,30 @@ export class AvengersGameEngine {
       const heroClose = dyHero < 6.5 && Math.hypot(dxHero, dzHero) < 16;
 
       if (heroClose && rc.role !== "ally_guard") {
-        // React naturally: turn to face the superhero & wave/watch
+        // React naturally: wrap angle difference to [-PI, PI] so character never spins 360°
         const targetRot = Math.atan2(dxHero, dzHero);
-        rc.rig.group.rotation.y = THREE.MathUtils.lerp(rc.rig.group.rotation.y, targetRot, Math.min(1, dt * 6));
+        let diff = targetRot - rc.rig.group.rotation.y;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        rc.rig.group.rotation.y += diff * Math.min(1, dt * 6);
         rc.rig.leftLeg.rotation.x = 0;
         rc.rig.rightLeg.rotation.x = 0;
+        rc.rig.leftArm.rotation.x = 0;
+        rc.rig.leftArm.rotation.z = 0;
         rc.rig.rightArm.rotation.x = -2.45;
         rc.rig.rightArm.rotation.z = 0.25 + Math.sin(t * 7 + rc.phase) * 0.22;
+        if (rc.rig.leftElbow) rc.rig.leftElbow.rotation.x = 0;
+        if (rc.rig.rightElbow) rc.rig.rightElbow.rotation.x = 0;
         if (rc.rig.headGroup) rc.rig.headGroup.rotation.y = Math.sin(t * 2 + rc.phase) * 0.08;
         continue;
       }
+
+      // Reset auxiliary joints cleanly before patrol/scan poses
+      if (rc.rig.headGroup) rc.rig.headGroup.rotation.y = 0;
+      if (rc.rig.leftElbow) rc.rig.leftElbow.rotation.x = 0;
+      if (rc.rig.rightElbow) rc.rig.rightElbow.rotation.x = 0;
+      rc.rig.leftArm.rotation.z = 0;
+      rc.rig.rightArm.rotation.z = 0;
 
       if (rc.role === "technician" || rc.role === "ally_guard") {
         // Patrol cleanly across safe rooftop interior
@@ -5672,16 +5986,16 @@ export class AvengersGameEngine {
           rc.rig.leftArm.rotation.x = -0.95;
           if (rc.rig.leftElbow) rc.rig.leftElbow.rotation.x = -0.55;
           rc.rig.rightArm.rotation.x = -stride * 0.35;
-          rc.rig.rightArm.rotation.z = 0;
         } else {
           rc.rig.rightArm.rotation.x = -0.85;
           if (rc.rig.rightElbow) rc.rig.rightElbow.rotation.x = -0.4;
           rc.rig.leftArm.rotation.x = -stride * 0.4;
-          rc.rig.rightArm.rotation.z = 0;
         }
       } else {
         // Photographer & Lookout stand overlooking the city skyline scanning smoothly
         rc.rig.group.rotation.y = rc.baseRotY + Math.sin(t * 0.55 + rc.phase) * 0.58;
+        rc.rig.leftLeg.rotation.x = 0;
+        rc.rig.rightLeg.rotation.x = 0;
         rc.rig.rightArm.rotation.x = -1.45;
         rc.rig.rightArm.rotation.z = 0.08;
         if (rc.rig.rightElbow) rc.rig.rightElbow.rotation.x = -0.65;
@@ -6123,6 +6437,11 @@ export class AvengersGameEngine {
       aimTargetScreenY: this.aimTargetScreen.y,
       aimTargetIsAerial: !!(this.isAiming && this.aimLockedEnemy?.isFlying),
       aimTargetIsSniper: !!(this.isAiming && this.aimLockedEnemy?.isPerched),
+      storyDialogue: this.storyDialogue,
+      introActive: this.cutsceneMode === "intro",
+      introTitle: this.introTitle,
+      introSubtitle: this.introSubtitle,
+      introChapterLabel: this.introChapterLabel,
       heroStatusText:
         this.isAiming
           ? this.aimLockedEnemy

@@ -653,10 +653,21 @@ export function buildHeroRig(heroId: HeroId): CharacterRig {
       membrane.userData.noShadow = true;
       w.add(membrane);
 
-      for (const ribAngle of [0.02, -0.35, -0.72, -1.08]) {
-        const rib = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.62, 6), webStrutMat);
+      const ribDefs = [
+        { angle: 0.02, len: 0.64 },
+        { angle: -0.35, len: 0.56 },
+        { angle: -0.72, len: 0.48 },
+        { angle: -1.08, len: 0.42 },
+      ];
+      for (const { angle: ribAngle, len } of ribDefs) {
+        const rib = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, len, 6), webStrutMat);
         rib.rotation.z = side * (Math.PI / 2 + ribAngle);
-        rib.position.set(side * 0.3 * Math.cos(ribAngle), 0.3 * Math.sin(ribAngle) - 0.04, -0.01);
+        const half = len * 0.48;
+        rib.position.set(
+          side * half * Math.cos(ribAngle),
+          half * Math.sin(ribAngle) - 0.01,
+          0.004
+        );
         rib.userData.noShadow = true;
         w.add(rib);
       }
@@ -770,9 +781,12 @@ export function buildHeroRig(heroId: HeroId): CharacterRig {
     const makeWing = (side: number) => {
       const w = new THREE.Group();
       w.position.set(side * 0.24, 0.48, -0.24);
+      w.userData.isBatWing = true;
+      w.visible = false;
       const panel = new THREE.Mesh(new THREE.PlaneGeometry(0.96, 0.82), capeMat);
       panel.position.set(side * 0.48, -0.18, -0.05);
       panel.rotation.z = side * 0.28;
+      panel.userData.noShadow = true;
       w.add(panel);
       torsoGroup.add(w);
       return w;
@@ -903,17 +917,19 @@ export function buildHeroRig(heroId: HeroId): CharacterRig {
     }
     legs = buildLegs(bodyPivot, redMetal, goldMetal);
 
-    // Dynamic boot repulsor ion flames for flight
+    // Dynamic boot repulsor ion flames for flight (positioned cleanly beneath sole)
     const bootFlameMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
     const bootFlameL = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.38, 8), bootFlameMat);
     bootFlameL.rotation.x = Math.PI;
-    bootFlameL.position.set(0, -0.48, 0);
+    bootFlameL.position.set(0, -0.62, 0);
+    bootFlameL.visible = false;
     bootFlameL.userData.noShadow = true;
     legs.leftKnee.add(bootFlameL);
 
     const bootFlameR = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.38, 8), bootFlameMat);
     bootFlameR.rotation.x = Math.PI;
-    bootFlameR.position.set(0, -0.48, 0);
+    bootFlameR.position.set(0, -0.62, 0);
+    bootFlameR.visible = false;
     bootFlameR.userData.noShadow = true;
     legs.rightKnee.add(bootFlameR);
 
@@ -1178,10 +1194,10 @@ export function buildHeroRig(heroId: HeroId): CharacterRig {
       const foot = new THREE.Mesh(new THREE.CapsuleGeometry(0.115 * s, 0.19 * s, 8, 12), skinMat);
       foot.rotation.x = Math.PI / 2;
       foot.scale.set(1.12, 1.0, 0.58);
-      foot.position.set(0, -0.39 * s, 0.08 * s);
+      foot.position.set(0, -0.375 * s, 0.08 * s);
       const heel = new THREE.Mesh(new THREE.SphereGeometry(0.115 * s, 10, 8), grooveSkinMat);
       heel.scale.set(1.0, 0.65, 1.0);
-      heel.position.set(0, -0.39 * s, -0.045 * s);
+      heel.position.set(0, -0.375 * s, -0.045 * s);
 
       knee.add(kneeCap, shin, calf, foot, heel);
       hip.add(knee);
@@ -1247,7 +1263,11 @@ export function buildHeroRig(heroId: HeroId): CharacterRig {
     const cloakMat = makeClothMaterial(0x991b1b, true, true);
     const goldMat = makeMetalMaterial(0xf59e0b, 0.94, 0.18, 0xf59e0b, 0.35);
     const timeStoneMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
-    const magicMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24, wireframe: true });
+    const magicMat = new THREE.MeshBasicMaterial({
+      color: 0xfbbf24,
+      wireframe: true,
+      side: THREE.DoubleSide,
+    });
 
     const chest = new THREE.Mesh(createSculptedTorsoGeometry(0.34, 0.26, 0.29, 0.74), blueRobe);
     const sash = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.28, 0.13, 16), cloakMat);
@@ -1426,13 +1446,13 @@ export function buildHeroRig(heroId: HeroId): CharacterRig {
       blackArmor
     );
     bow.position.set(0, -0.35, 0.12);
-    bow.rotation.y = Math.PI / 2;
-    bow.rotation.z = -Math.PI * 0.57;
+    bow.rotation.y = -Math.PI / 2;
+    bow.rotation.z = -Math.PI * 0.575;
     const bowstring = new THREE.Mesh(
       new THREE.CylinderGeometry(0.008, 0.008, 0.96, 6),
       new THREE.MeshBasicMaterial({ color: 0xe2e8f0 })
     );
-    bowstring.position.set(0, -0.35, -0.02);
+    bowstring.position.set(0, -0.35, 0.0);
     arms.leftElbow.add(bow, bowstring);
 
     const arrow = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.72, 6), arrowTipMat);
@@ -1628,9 +1648,9 @@ export function buildEnemyRig(kind: EnemyKind): CharacterRig {
       wing.rotation.y = side * 0.28;
       wing.rotation.z = side * -0.06;
 
-      // Wingtip strobe / navigation light
+      // Wingtip strobe / navigation light anchored on outer wing edge
       const wingStrobe = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), glowMat);
-      wingStrobe.position.set(side * 0.78, 0.03, -0.15);
+      wingStrobe.position.set(side * 0.425, 0.03, -0.15);
       wing.add(wingStrobe);
 
       // Jet Turbine Engine Nacelle
@@ -1638,10 +1658,10 @@ export function buildEnemyRig(kind: EnemyKind): CharacterRig {
       nacelle.rotation.x = Math.PI / 2;
       nacelle.position.set(side * 0.22, -0.08, -0.12);
 
-      // Plasma Thruster Flame Cone inside turbine exhaust
+      // Plasma Thruster Flame Cone pointing straight aft (-Y in nacelle local = -Z in world)
       const flame = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.48, 8), thrusterMat);
-      flame.rotation.x = -Math.PI / 2;
-      flame.position.set(0, -0.42, 0);
+      flame.rotation.x = Math.PI;
+      flame.position.set(0, -0.52, 0);
       flame.userData.noShadow = true;
       nacelle.add(flame);
       thrusterFlames.push(flame);
@@ -1658,10 +1678,10 @@ export function buildEnemyRig(kind: EnemyKind): CharacterRig {
       torsoGroup.add(wingGroup);
     }
 
-    // Ventral rudder / stabilizer fin
+    // Swept dorsal rudder / stabilizer fin
     const rudder = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.35, 0.42), armorMat);
     rudder.position.set(0, 0.24, -0.45);
-    rudder.rotation.x = -0.35;
+    rudder.rotation.x = 0.35;
     torsoGroup.add(rudder);
 
     const { hpBarGroup, hpBarFill } = createHpBar(group, 1.35, 1.35);
@@ -1729,8 +1749,8 @@ export function buildEnemyRig(kind: EnemyKind): CharacterRig {
     const arms = buildArms(torsoGroup, suitMat, plateMat, suitMat, 0.56, 0.4, s);
 
     const rifleGroup = new THREE.Group();
-    rifleGroup.position.set(0.12 * s, -0.32 * s, 0.25 * s);
-    rifleGroup.rotation.y = -0.15;
+    rifleGroup.position.set(0.08 * s, -0.32 * s, 0.25 * s);
+    rifleGroup.rotation.y = 0;
 
     const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.1 * s, 0.16 * s, 0.55 * s), plateMat);
     const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.028 * s, 0.028 * s, 1.15 * s, 10), makeMetalMaterial(0x0f172a, 0.95, 0.15));
@@ -1857,7 +1877,7 @@ export function buildEnemyRig(kind: EnemyKind): CharacterRig {
       nozzle.position.set(side * 0.15 * s, 0.28 * s, -0.3 * s);
       nozzle.rotation.x = 0.22;
       const flame = new THREE.Mesh(new THREE.ConeGeometry(0.095 * s, 0.56 * s, 8), glowMat);
-      flame.position.set(side * 0.15 * s, -0.05 * s, -0.37 * s);
+      flame.position.set(side * 0.15 * s, -0.12 * s, -0.39 * s);
       flame.rotation.x = Math.PI + 0.22;
       flame.userData.noShadow = true;
       torsoGroup.add(nozzle, flame);
@@ -1917,7 +1937,7 @@ export function buildEnemyRig(kind: EnemyKind): CharacterRig {
     for (const knee of [legs.leftKnee, legs.rightKnee]) {
       const bootFlame = new THREE.Mesh(new THREE.ConeGeometry(0.065 * s, 0.34 * s, 8), glowMat);
       bootFlame.rotation.x = Math.PI;
-      bootFlame.position.set(0, -0.46 * s, 0);
+      bootFlame.position.set(0, -0.6 * s, 0);
       bootFlame.userData.noShadow = true;
       knee.add(bootFlame);
       thrusterFlames.push(bootFlame);
@@ -2011,7 +2031,7 @@ export function buildEnemyRig(kind: EnemyKind): CharacterRig {
     halo.position.y = -0.5;
     torsoGroup.add(robe, chestHarness, eye, eyeRim, skirt, halo);
 
-    const arms = buildArms(torsoGroup, cloak, armorTrim, coreMat, 0.34, 0.42);
+    const arms = buildArms(torsoGroup, cloak, armorTrim, coreMat, 0.5, 0.42);
     // Arcane energy staff in right hand
     const staffShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 1.85, 8), goldTrim);
     staffShaft.position.set(0, -0.3, 0.14);
@@ -2147,9 +2167,11 @@ export function buildEnemyRig(kind: EnemyKind): CharacterRig {
     }
 
     addHeadFeatures(headGroup, 0x6b21a8, 0xfef08a, { scale: s * 0.88 });
+    const helmMat = makeMetalMaterial(0xd97706, 0.95, 0.18);
+    helmMat.side = THREE.DoubleSide;
     const helm = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.28, 0.26, 0.25, 14, 1, false, Math.PI * 0.25, Math.PI * 1.5),
-      goldArmor
+      new THREE.CylinderGeometry(0.28, 0.26, 0.25, 14, 1, true, Math.PI * 0.25, Math.PI * 1.5),
+      helmMat
     );
     helm.position.set(0, 0.14 * s, -0.02 * s);
     helm.scale.setScalar(s * 0.88);
@@ -2182,6 +2204,7 @@ export function buildEnemyRig(kind: EnemyKind): CharacterRig {
     hilt.position.set(0, -0.36 * s, 0.12 * s);
     arms.rightElbow.add(blade, hilt);
     const legs = buildLegs(bodyPivot, goldArmor, goldArmor, s);
+    const { hpBarGroup, hpBarFill } = createHpBar(group, 2.55 * s, 2.0);
 
     group.traverse((o) => {
       if ((o as THREE.Mesh).isMesh && !o.userData.noShadow) {
@@ -2203,6 +2226,8 @@ export function buildEnemyRig(kind: EnemyKind): CharacterRig {
       leftKnee: legs.leftKnee,
       rightKnee: legs.rightKnee,
       hitMeshes,
+      hpBarGroup,
+      hpBarFill,
     };
   }
 
@@ -2259,7 +2284,7 @@ export function buildEnemyRig(kind: EnemyKind): CharacterRig {
 
     const arms = buildArms(torsoGroup, heavyMetal, darkMetal, heavyMetal, 0.56, 0.45, s);
     const legs = buildLegs(bodyPivot, heavyMetal, darkMetal, s);
-    const { hpBarGroup, hpBarFill } = createHpBar(group, 3, 1.5);
+    const { hpBarGroup, hpBarFill } = createHpBar(group, 3.45, 1.5);
 
     group.traverse((o) => {
       if ((o as THREE.Mesh).isMesh && !o.userData.noShadow) {
@@ -2769,7 +2794,7 @@ export function buildPedestrianRig(seed: number): CharacterRig {
     const boot = new THREE.Mesh(c.bootGeo, c.shoeMat);
     boot.rotation.x = Math.PI / 2;
     boot.scale.set(1.0, 1.0, 0.65);
-    boot.position.set(0, -0.68, 0.05);
+    boot.position.set(0, -0.718, 0.05);
     leg.add(limb, boot);
     bodyPivot.add(leg);
     return leg;

@@ -21,7 +21,6 @@ import {
   HeroId,
   HudState,
   INITIAL_HUD,
-  MISSIONS,
   MapTheme,
   MobileSettings,
   UpgradeDef,
@@ -125,9 +124,6 @@ export function App() {
     audioRef.current.unlock();
     audioRef.current.playClick();
     setSelectedMissionId(missionId);
-    const m = MISSIONS[missionId - 1] || MISSIONS[0];
-    setSelectedHero(m.heroId);
-    engineRef.current?.previewHero(m.heroId);
     engineRef.current?.previewMap(selectedMap, missionId);
   };
 
@@ -188,7 +184,6 @@ export function App() {
             audioRef.current.playClick();
             setMenuStep("heroes");
           }}
-          onQuickStart={handleQuickStart}
         />
       )}
 
@@ -197,6 +192,7 @@ export function App() {
           selectedHero={selectedHero}
           onSelectHero={handleSelectHero}
           onStartHeroZoom={() => engineRef.current?.triggerHeroSelectZoom()}
+          onStartStoryWithHero={handleQuickStart}
           onContinueToMission={() => {
             audioRef.current.unlock();
             audioRef.current.playClick();
@@ -271,6 +267,7 @@ export function App() {
           onDescend={(active) => engineRef.current?.toggleDescend(active)}
           onOpenTacticalMap={() => setShowTacticalMap(true)}
           onToggleAim={() => engineRef.current?.toggleAimMode()}
+          onSkipIntro={() => engineRef.current?.skipIntroCutscene()}
         />
       )}
 

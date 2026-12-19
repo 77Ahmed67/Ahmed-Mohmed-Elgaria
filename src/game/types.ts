@@ -755,6 +755,196 @@ export const CHAPTERS: ChapterDef[] = [
   },
 ];
 
+export type StoryDialogueMood = "command" | "alert" | "villain" | "hero";
+
+export interface StoryDialogueState {
+  speaker: string;
+  role: string;
+  text: string;
+  mood: StoryDialogueMood;
+  progressLabel?: string;
+}
+
+export interface ChapterStoryScript {
+  introTitle: string;
+  introSubtitle: string;
+  briefing: StoryDialogueState;
+  clueReveal: StoryDialogueState;
+  ambushCall: StoryDialogueState;
+  bossReveal: StoryDialogueState;
+}
+
+export const CHAPTER_STORY_BEATS: Record<number, ChapterStoryScript> = {
+  1: {
+    introTitle: "الفصل الأول: الاستنفار",
+    introSubtitle: "تشويش مفاجئ يضرب سماء مانهاتن — برج الأفنجرز تحت الحصار الصامت",
+    briefing: {
+      speaker: "نيك فيوري",
+      role: "غرفة العمليات · شيلد",
+      text: "الشبكة العسكرية سقطت في تايمز سكوير خلال ثلاث دقائق! أرسلنا فرقنا لكن هناك إشارة مشفرة تمنع الإرسال. تعقّب نقطة التشويش قبل أن تتوسع الضربة.",
+      mood: "command",
+    },
+    clueReveal: {
+      speaker: "نظام الرصد · جارفس",
+      role: "تحليل ميداني",
+      text: "رصدت بصمة طاقة مألوفة! هذه ليست مجرد قرصنة… وحدات درون مسلّحة وقناصة أسطح يستعدون لكمين منظم عند الساحة التالية!",
+      mood: "alert",
+    },
+    ambushCall: {
+      speaker: "قائد التشويش",
+      role: "إرسال معادٍ",
+      text: "أخيراً ظهر أحد أبطالكم… هذه المدينة أصبحت ساحة اختبارنا. اسقطوه قبل أن تصل الإشارة!",
+      mood: "villain",
+    },
+    bossReveal: {
+      speaker: "البطل",
+      role: "خط المواجهة",
+      text: "اللعبة انتهت! سأقطع مصدر التشويش بنفسي وأستعيد سماء مانهاتن.",
+      mood: "hero",
+    },
+  },
+  2: {
+    introTitle: "الفصل الثاني: خطوط الإمداد",
+    introSubtitle: "حِصار على الطرق الحيوية وقوافل الإنقاذ تنتظر من يفتح الممر",
+    briefing: {
+      speaker: "كابتن أمريكا",
+      role: "قيادة الميدان",
+      text: "القوافل الطبية محاصرة شرق المدينة! العدو يقطع كل طرق الدعم ليجبرنا على التراجع. افحص نقطة التفتيش واكشف مكان الكمين.",
+      mood: "command",
+    },
+    clueReveal: {
+      speaker: "نظام الرصد · جارفس",
+      role: "تحليل ميداني",
+      text: "وجدنا آثار اختراق حراري على الأسفلت! فرقة مدرّعة ثقيلة تنتظر القافلة القادمة عند المعبر الرئيسي.",
+      mood: "alert",
+    },
+    ambushCall: {
+      speaker: "مدمر القوافل",
+      role: "إرسال معادٍ",
+      text: "لا إمدادات ولا مخرج اليوم… كل طريق في هذه المدينة صار تحت قبضتنا!",
+      mood: "villain",
+    },
+    bossReveal: {
+      speaker: "البطل",
+      role: "خط المواجهة",
+      text: "الممر سيُفتح الآن — مهما كان ثمن المواجهة!",
+      mood: "hero",
+    },
+  },
+  3: {
+    introTitle: "الفصل الثالث: الموانئ والأبراج",
+    introSubtitle: "إشارة طوارئ مجهولة تبث من أعالي الأبراج باتجاه ميناء مانهاتن",
+    briefing: {
+      speaker: "سبايدرمان",
+      role: "استطلاع جوي",
+      text: "أبراج الاتصال فوق الميناء تعمل بنمط غريب… كأنها تستدعي شيئاً من السماء! تحرّك بين الأسطح وتفقّد البرج الفرعي فوراً.",
+      mood: "command",
+    },
+    clueReveal: {
+      speaker: "بلاك ويدو",
+      role: "فك التشفير",
+      text: "الإشارة لا تُرسل للمدينة… إنها بوابة تنسيق تربط الدرونات الطائرة بسيد الصواعق فوق الساحة!",
+      mood: "alert",
+    },
+    ambushCall: {
+      speaker: "سيد الصواعق",
+      role: "إرسال معادٍ",
+      text: "اقتربتم أكثر مما يجب! من الآن فصاعداً… السماء نفسها ستسحقكم!",
+      mood: "villain",
+    },
+    bossReveal: {
+      speaker: "البطل",
+      role: "خط المواجهة",
+      text: "سنعيد ربط الإشارة ونُسقط سيطرتك عن الميناء والأبراج!",
+      mood: "hero",
+    },
+  },
+  4: {
+    introTitle: "الفصل الرابع: الضواحي المنهارة",
+    introSubtitle: "انهيار متسارع في شمال المدينة وسباق مع الزمن لحماية مناطق الإخلاء",
+    briefing: {
+      speaker: "دكتور سترينج",
+      role: "رصد الطاقة",
+      text: "الصدوع التي فتحوها تتمدد بسرعة! المدنيون محاصرون في الضواحي الشمالية، ويجب أن نحتوي الخرق قبل أن يبتلع الحديقة المركزية.",
+      mood: "command",
+    },
+    clueReveal: {
+      speaker: "واندا ماكسيموف",
+      role: "استشعار فوضوي",
+      text: "أشعر بطاقة ضخمة تتجمع خلف منطقة الإخلاء… إنها موجة هجوم شاملة يقودها طاغية الفوضى!",
+      mood: "alert",
+    },
+    ambushCall: {
+      speaker: "طاغية الفوضى",
+      role: "إرسال معادٍ",
+      text: "لا أمل في إنقاذ هذا الحي! فلتنهار دفاعاتكم أمام الموجة!",
+      mood: "villain",
+    },
+    bossReveal: {
+      speaker: "البطل",
+      role: "خط المواجهة",
+      text: "لن يسقط مدني واحد ما دمت واقفاً في هذا الشارع!",
+      mood: "hero",
+    },
+  },
+  5: {
+    introTitle: "الفصل الخامس: القبو الرقمي",
+    introSubtitle: "انكشف العقل المدبر للاختراق — أولترون يختبئ خلف جدران التشفير",
+    briefing: {
+      speaker: "بلاك ويدو",
+      role: "عملية سرية",
+      text: "كل الهجمات السابقة كانت تغطية… المصدر الحقيقي داخل القبو الرقمي! استخرج مفتاح التشفير الأول قبل أن يغلق أولترون النظام.",
+      mood: "command",
+    },
+    clueReveal: {
+      speaker: "باتمان",
+      role: "تحليل تكتيكي",
+      text: "تجاوزت الجدار الناري الأول! أولترون يتجهز لتفعيل دفاعاته الكاملة وتوجيه كل الدرونات نحوك الآن.",
+      mood: "alert",
+    },
+    ambushCall: {
+      speaker: "أولترون",
+      role: "الذكاء المعادي",
+      text: "انسانيتكم بطيئة ومتوقعة… حان وقت إطفاء شبكة الأفنجرز للأبد!",
+      mood: "villain",
+    },
+    bossReveal: {
+      speaker: "البطل",
+      role: "خط المواجهة",
+      text: "سنحطم شفرتك ونأخذ المفاتيح — هذا الاختراق ينتهي اليوم!",
+      mood: "hero",
+    },
+  },
+  6: {
+    introTitle: "الفصل السادس: قلب المفاعل",
+    introSubtitle: "المعركة الأخيرة — 12 بطلاً في مواجهة ثانوس قبل انهيار المدينة",
+    briefing: {
+      speaker: "ثور",
+      role: "طليعة الاتحاد",
+      text: "هذه هي اللحظة الحاسمة! نواة المفاعل في تايمز سكوير على حافة الانفجار… كل الأبطال الـ 12 في مواقعهم بانتظار إشارتك.",
+      mood: "command",
+    },
+    clueReveal: {
+      speaker: "آيرون مان",
+      role: "غرفة الطاقة",
+      text: "ثانوس يسحب طاقة النواة مباشرة! إذا لم نوقفه عند مركز الانهيار ستسقط مانهاتن بالكامل خلال دقائق!",
+      mood: "alert",
+    },
+    ambushCall: {
+      speaker: "ثانوس",
+      role: "التهديد الأعظم",
+      text: "كل ما فعلتموه كان مجرد تأجيل للنهاية… أمامي ستنحني هذه المدينة!",
+      mood: "villain",
+    },
+    bossReveal: {
+      speaker: "البطل",
+      role: "أبطال الأفنجرز",
+      text: "أفنجرز… اجتمعوا! اليوم نستعيد المدينة ونُغلق المفاعل للأبد!",
+      mood: "hero",
+    },
+  },
+};
+
 export type MissionPattern =
   | "shrines_minotaur"
   | "rescue_oracle"
@@ -1133,6 +1323,11 @@ export interface HudState {
   aimTargetScreenY?: number;
   aimTargetIsAerial?: boolean;
   aimTargetIsSniper?: boolean;
+  storyDialogue?: StoryDialogueState | null;
+  introActive?: boolean;
+  introTitle?: string | null;
+  introSubtitle?: string | null;
+  introChapterLabel?: string | null;
 }
 
 export const INITIAL_HUD: HudState = {
@@ -1190,6 +1385,11 @@ export const INITIAL_HUD: HudState = {
   aimTargetScreenY: 50,
   aimTargetIsAerial: false,
   aimTargetIsSniper: false,
+  storyDialogue: null,
+  introActive: false,
+  introTitle: null,
+  introSubtitle: null,
+  introChapterLabel: null,
 };
 
 export interface SectorDef {
