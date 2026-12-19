@@ -988,7 +988,12 @@ export class AvengersGameEngine {
     this.emitHud();
   }
 
-  public startNewCampaign(heroId: HeroId, difficulty: Difficulty, mapTheme: MapTheme) {
+  public startNewCampaign(
+    heroId: HeroId,
+    difficulty: Difficulty,
+    mapTheme: MapTheme,
+    startMissionId?: number
+  ) {
     this.difficulty = difficulty;
     this.currentHeroId = heroId;
     this.score = 0;
@@ -1016,7 +1021,7 @@ export class AvengersGameEngine {
       this.loadWorld(mapTheme);
     }
     this.spawnPlayer(heroId);
-    this.startMission(this.currentMissionId || 1, true);
+    this.startMission(startMissionId ?? (this.currentMissionId || 1), true);
   }
 
   public triggerHeroSelectZoom() {
@@ -1150,7 +1155,15 @@ export class AvengersGameEngine {
   }
 
   public startMission(missionId: number, resetPos = false) {
+    this.setAimMode(false);
     this.endChapterCutscene();
+    this.keys.clear();
+    this.defenseHeld = false;
+    this.ascendHeld = false;
+    this.descendHeld = false;
+    this.touchMove = { x: 0, y: 0 };
+    this.storyDialogue = null;
+    this.storyDialogueTimer = 0;
     this.hitStopTimer = 0;
     this.missionElapsed = 0;
     const clamped = Math.max(1, Math.min(120, missionId));
@@ -3235,6 +3248,11 @@ export class AvengersGameEngine {
   public pause() {
     if (this.gameState === "PLAYING") {
       this.setAimMode(false);
+      this.keys.clear();
+      this.defenseHeld = false;
+      this.ascendHeld = false;
+      this.descendHeld = false;
+      this.touchMove = { x: 0, y: 0 };
       this.setState("PAUSED");
     }
   }
@@ -3246,6 +3264,13 @@ export class AvengersGameEngine {
   public returnToTitle() {
     this.setAimMode(false);
     this.endChapterCutscene();
+    this.keys.clear();
+    this.defenseHeld = false;
+    this.ascendHeld = false;
+    this.descendHeld = false;
+    this.touchMove = { x: 0, y: 0 };
+    this.storyDialogue = null;
+    this.storyDialogueTimer = 0;
     this.hitStopTimer = 0;
     this.previewZoomTimer = 0;
     this.clearMissionEntities();

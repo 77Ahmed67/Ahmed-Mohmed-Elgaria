@@ -146,9 +146,7 @@ export function App() {
     audioRef.current.playClick();
     requestLandscapeOrientation();
     triggerMissionWipe(selectedMissionId, missionStars[selectedMissionId] || 0);
-    engineRef.current?.previewMap(selectedMap, selectedMissionId);
-    engineRef.current?.startNewCampaign(selectedHero, difficulty, selectedMap);
-    engineRef.current?.startMission(selectedMissionId, true);
+    engineRef.current?.startNewCampaign(selectedHero, difficulty, selectedMap, selectedMissionId);
   };
 
   const handleQuickStart = () => {
@@ -156,8 +154,7 @@ export function App() {
     audioRef.current.playClick();
     requestLandscapeOrientation();
     triggerMissionWipe(selectedMissionId, missionStars[selectedMissionId] || 0);
-    engineRef.current?.startNewCampaign(selectedHero, difficulty, selectedMap);
-    engineRef.current?.startMission(selectedMissionId, true);
+    engineRef.current?.startNewCampaign(selectedHero, difficulty, selectedMap, selectedMissionId);
   };
 
   const handleToggleMute = () => {
@@ -311,8 +308,7 @@ export function App() {
           onRetry={() => {
             audioRef.current.unlock();
             if (gameState === "VICTORY") {
-              engineRef.current?.startNewCampaign(selectedHero, difficulty, selectedMap);
-              engineRef.current?.startMission(1, true);
+              engineRef.current?.startNewCampaign(selectedHero, difficulty, selectedMap, 1);
             } else {
               engineRef.current?.startMission(hud.missionId, true);
             }

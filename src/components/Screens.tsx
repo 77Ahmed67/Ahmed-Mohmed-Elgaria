@@ -179,6 +179,15 @@ export const HeroGalleryScreen: React.FC<{
   const hero = HEROES[selectedHero];
   const currentIdx = HERO_LIST.findIndex((h) => h.id === selectedHero);
   const [isZooming, setIsZooming] = useState(false);
+  const zoomTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (zoomTimerRef.current !== null) {
+        window.clearTimeout(zoomTimerRef.current);
+      }
+    };
+  }, []);
 
   const stepHero = (delta: number) => {
     const next = (currentIdx + delta + HERO_LIST.length) % HERO_LIST.length;
@@ -189,7 +198,8 @@ export const HeroGalleryScreen: React.FC<{
     if (isZooming) return;
     setIsZooming(true);
     onStartHeroZoom?.();
-    window.setTimeout(() => {
+    zoomTimerRef.current = window.setTimeout(() => {
+      zoomTimerRef.current = null;
       onContinueToMission();
     }, 310);
   };
@@ -223,7 +233,8 @@ export const HeroGalleryScreen: React.FC<{
                 if (isZooming) return;
                 setIsZooming(true);
                 onStartHeroZoom?.();
-                window.setTimeout(() => {
+                zoomTimerRef.current = window.setTimeout(() => {
+                  zoomTimerRef.current = null;
                   onStartStoryWithHero();
                 }, 260);
               }}
@@ -765,18 +776,20 @@ export const TitleMissionScreen: React.FC<{
 
       {/* Controls Hint */}
       <div className="pointer-events-auto rounded-2xl border border-white/10 bg-slate-950/75 px-4 py-2 text-[11px] sm:text-xs text-slate-300 hidden md:flex flex-wrap justify-center gap-x-4 gap-y-1">
-        <span><strong className="text-white">WASD / الأسهم:</strong> حركة</span>
-        <span><strong className="text-white">سحب الماوس أو Z / X:</strong> تدوير الكاميرا</span>
+        <span><strong className="text-white">W/A/S / الأسهم:</strong> حركة</span>
+        <span><strong className="text-white">سحب الماوس:</strong> تدوير الكاميرا</span>
         <span><strong className="text-white">Space:</strong> طيران / تأرجح بالشباك / قفز</span>
-        <span><strong className="text-white">C:</strong> هبوط</span>
+        <span><strong className="text-white">X:</strong> هبوط</span>
         <span><strong className="text-white">يسار / J:</strong> هجوم</span>
-        <span><strong className="text-white">يمين / K:</strong> مهارة قوية</span>
+        <span><strong className="text-white">يمين / Z:</strong> مهارة قوية</span>
         <span><strong className="text-white">Q:</strong> أداة البطل</span>
-        <span><strong className="text-white">E:</strong> صد</span>
-        <span><strong className="text-white">G:</strong> قدرة مميزة</span>
-        <span><strong className="text-white">H:</strong> قدرة حصرية للبطل</span>
+        <span><strong className="text-white">D:</strong> دفاع / صد</span>
+        <span><strong className="text-white">C:</strong> قدرة مميزة / صواريخ</span>
+        <span><strong className="text-white">E / Tab:</strong> وضع التصويب</span>
+        <span><strong className="text-white">H:</strong> قدرة حصرية</span>
         <span><strong className="text-white">R:</strong> خارقة</span>
         <span><strong className="text-white">F:</strong> إعدام نهائي</span>
+        <span><strong className="text-white">M:</strong> خريطة</span>
       </div>
       <div className="pointer-events-auto md:hidden rounded-2xl border border-white/10 bg-slate-950/80 px-3 py-2 text-[11px] text-slate-300 text-center">
         <strong className="text-sky-300">تحكم الموبايل:</strong> عصا اليسار للحركة · اسحب وسط الشاشة للكاميرا · أزرار اليمين للقتال والطيران
