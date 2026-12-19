@@ -127,6 +127,8 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
   const seagulls: { mesh: THREE.Group; cx: number; cz: number; r: number; y: number; s: number }[] = [];
   const turbines: THREE.Mesh[] = [];
   const mandalas: THREE.Mesh[] = [];
+  const harborBuoys: { mesh: THREE.Group; baseZ: number; phase: number }[] = [];
+  const aviationBeaconLights: THREE.MeshBasicMaterial[] = [];
   let lighthouseBeam: THREE.Group | null = null;
   const oceanUniforms = { uTime: { value: 0 } };
 
@@ -474,8 +476,8 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
   ) => {
     const lobbyH = 5.6;
     const wallT = 0.72;
-    const doorW = Math.min(5.2, Math.max(4.0, w * 0.28));
-    const doorH = 4.0;
+    const doorW = Math.min(6.2, Math.max(4.8, w * 0.32));
+    const doorH = 4.2;
 
     if (!skipUpperBox && h > lobbyH) {
       const upperH = h - lobbyH;
@@ -530,26 +532,26 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
     const backZ = cz - frontSide * (d / 2 - wallT / 2);
     addLobbyWall(cx, lobbyH / 2, backZ, w, lobbyH, wallT, extWallMat);
 
-    // Front wall flanking wide open doorway
+    // Front wall flanking wide open doorway with safety side margin to prevent clipping
     const frontZ = cz + frontSide * (d / 2 - wallT / 2);
-    const sideW = (w - doorW) / 2;
+    const sideW = Math.max(1.2, (w - doorW) / 2);
     addLobbyWall(cx - (doorW + sideW) / 2, lobbyH / 2, frontZ, sideW, lobbyH, wallT, extWallMat);
     addLobbyWall(cx + (doorW + sideW) / 2, lobbyH / 2, frontZ, sideW, lobbyH, wallT, extWallMat);
     // Transom header above open door (walkable underneath!)
     addLobbyWall(cx, doorH + (lobbyH - doorH) / 2, frontZ, doorW, lobbyH - doorH, wallT, extWallMat, doorH, lobbyH);
 
-    // Glowing welcome threshold strip on floor + Open Glass Double Doors
+    // Glowing welcome threshold strip on floor + smooth access ramp
     const doorStep = new THREE.Mesh(
-      new THREE.BoxGeometry(doorW - 0.1, 0.06, 1.3),
+      new THREE.BoxGeometry(doorW - 0.2, 0.08, 1.8),
       style === "stark" ? cyanNeonMat : goldAccentMat
     );
-    doorStep.position.set(cx, 0.31, frontZ);
+    doorStep.position.set(cx, 0.29, frontZ);
     worldGroup.add(doorStep);
 
     for (const side of [-1, 1]) {
-      const leaf = new THREE.Mesh(new THREE.BoxGeometry(doorW * 0.44, doorH - 0.2, 0.09), interiorGlassMat);
-      leaf.position.set(cx + side * (doorW * 0.5 - 0.12), doorH / 2 + 0.15, frontZ + frontSide * 0.65);
-      leaf.rotation.y = side * frontSide * 0.95;
+      const leaf = new THREE.Mesh(new THREE.BoxGeometry(doorW * 0.42, doorH - 0.2, 0.09), interiorGlassMat);
+      leaf.position.set(cx + side * (doorW * 0.5 - 0.15), doorH / 2 + 0.15, frontZ + frontSide * 0.7);
+      leaf.rotation.y = side * frontSide * 1.15;
       worldGroup.add(leaf);
     }
 
@@ -751,6 +753,10 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
     const awningCoords: { x: number; z: number; w: number; rot: number; colorIdx: number }[] = [];
     const patioTableCoords: { x: number; z: number; colorIdx: number }[] = [];
     const storeSignPlacements: { x: number; z: number; rot: number; signIdx: number }[] = [];
+    const subwayCoords: { x: number; z: number; rot: number }[] = [];
+    const busShelterCoords: { x: number; z: number; rot: number }[] = [];
+    const vendorCartCoords: { x: number; z: number; rot: number; colorIdx: number }[] = [];
+    const fireEscapeCoords: { x: number; z: number; w: number; d: number; h: number; side: "east" | "west" }[] = [];
 
     const accentHex =
       theme === "wakanda"
@@ -867,6 +873,50 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
         lampCoords.push({ x: ax - 8.4, z: z + 15, rot: Math.PI / 2 });
         lampCoords.push({ x: ax + 8.4, z: z - 15, rot: -Math.PI / 2 });
       }
+    }
+
+    // Subway Station Entrances on key avenue sidewalks
+    const subwaySites: [number, number, number][] = [
+      [-44, -88 + 9.5, 0],
+      [44, 44 - 9.5, Math.PI],
+      [-132, 0 + 9.5, 0],
+      [132, -132 - 9.5, Math.PI],
+      [0, 132 + 9.5, 0],
+      [-88, 88 - 9.5, Math.PI],
+      [176, 0 + 9.5, 0],
+      [-176, -176 - 9.5, Math.PI],
+    ];
+    for (const [sx, sz, sRot] of subwaySites) {
+      subwayCoords.push({ x: sx, z: sz, rot: sRot });
+    }
+
+    // Bus Transit Shelters along major avenues
+    const shelterSites: [number, number, number][] = [
+      [-88 + 8.8, -44, Math.PI / 2],
+      [88 - 8.8, 44, -Math.PI / 2],
+      [0 + 8.8, -132, Math.PI / 2],
+      [0 - 8.8, 132, -Math.PI / 2],
+      [-176 + 8.8, 88, Math.PI / 2],
+      [176 - 8.8, -88, -Math.PI / 2],
+      [-44 + 8.8, 176, Math.PI / 2],
+      [44 - 8.8, -176, -Math.PI / 2],
+    ];
+    for (const [bx, bz, bRot] of shelterSites) {
+      busShelterCoords.push({ x: bx, z: bz, rot: bRot });
+    }
+
+    // Street Vendor Hotdog & Pretzel Carts near plazas & parks
+    const vendorSites: [number, number, number, number][] = [
+      [14, 14, 0.4, 0],
+      [-14, -14, -0.6, 1],
+      [-44, -44 + 8.5, 0, 2],
+      [44, -44 + 8.5, Math.PI, 3],
+      [-66, -110 + 8.5, 0, 0],
+      [110, -66 - 8.5, Math.PI / 2, 1],
+      [0, 88 + 8.5, -Math.PI / 2, 2],
+    ];
+    for (const [vx, vz, vRot, vCol] of vendorSites) {
+      vendorCartCoords.push({ x: vx, z: vz, rot: vRot, colorIdx: vCol });
     }
 
     const isDistrictParkBlock = (bx: number, bz: number) => {
@@ -1048,6 +1098,18 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
               signIdx: seed % shopSignMats.length,
             });
           }
+        }
+
+        // Fire escapes on brick facades
+        if (useBrickFacade && mat === bMatC && h >= 20 && Math.abs(bx) <= 240 && Math.abs(bz) <= 240) {
+          fireEscapeCoords.push({
+            x: bx,
+            z: bz,
+            w,
+            d,
+            h,
+            side: seed % 2 === 0 ? "east" : "west",
+          });
         }
 
         // Rooftop Architectural Details + Stepped Cornice Collar (flush beneath roof y=h so rooftops stay walkable!)
@@ -1622,6 +1684,221 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
       hpInst.instanceMatrix.needsUpdate = true;
       hpInst.computeBoundingSphere();
       worldGroup.add(hpInst);
+    }
+
+    // 1. NYC Subway Station Entrances with Classic Green Railings & Glowing Green Globe Lamps
+    if (subwayCoords.length > 0) {
+      const subMat = new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.65, metalness: 0.25 });
+      const subPitMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9 });
+      const subGlobeMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+      const subSignMat = new THREE.MeshBasicMaterial({ color: 0x15803d });
+
+      for (const s of subwayCoords) {
+        const subGroup = new THREE.Group();
+        const pit = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.45, 4.2), subPitMat);
+        pit.position.set(0, 0.12, 0);
+        for (let st = 0; st < 4; st++) {
+          const step = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.18, 0.8), interiorFloorMarbleMat);
+          step.position.set(0, 0.22 - st * 0.08, -1.2 + st * 0.7);
+          subGroup.add(step);
+        }
+        const railL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.15, 4.2), subMat);
+        railL.position.set(-1.15, 0.78, 0);
+        const railR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.15, 4.2), subMat);
+        railR.position.set(1.15, 0.78, 0);
+        const railB = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.15, 0.12), subMat);
+        railB.position.set(0, 0.78, -2.05);
+        const arch = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.35, 0.15), subSignMat);
+        arch.position.set(0, 1.75, 2.05);
+        for (const gx of [-1.15, 1.15]) {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.9, 6), subMat);
+          post.position.set(gx, 1.05, 2.05);
+          const globe = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), subGlobeMat);
+          globe.position.set(gx, 2.05, 2.05);
+          subGroup.add(post, globe);
+        }
+        subGroup.add(pit, railL, railR, railB, arch);
+        subGroup.position.set(s.x, 0.12, s.z);
+        subGroup.rotation.y = s.rot;
+        worldGroup.add(subGroup);
+      }
+    }
+
+    // 2. Modern Glass Bus Transit Shelters with Timetable Schedule Displays
+    if (busShelterCoords.length > 0) {
+      const shelterFrameMat = makeMetalMaterial(0x1e293b, 0.8, 0.3);
+      const shelterGlass = new THREE.MeshPhysicalMaterial({
+        color: 0x93c5fd,
+        roughness: 0.1,
+        transparent: true,
+        opacity: 0.38,
+        side: THREE.DoubleSide,
+      });
+      const shelterAdMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+      for (const bs of busShelterCoords) {
+        const bg = new THREE.Group();
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.14, 2.2), shelterFrameMat);
+        roof.position.set(0, 2.65, 0);
+        const backGlass = new THREE.Mesh(new THREE.BoxGeometry(4.6, 2.4, 0.08), shelterGlass);
+        backGlass.position.set(0, 1.45, -0.95);
+        const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.4, 1.8), shelterGlass);
+        sideGlass.position.set(2.3, 1.45, 0);
+        const bench = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.45, 0.55), interiorFloorWoodMat);
+        bench.position.set(0, 0.55, -0.55);
+        const panel = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.6, 0.9), shelterAdMat);
+        panel.position.set(-2.28, 1.55, 0);
+        bg.add(roof, backGlass, sideGlass, bench, panel);
+        bg.position.set(bs.x, 0.28, bs.z);
+        bg.rotation.y = bs.rot;
+        worldGroup.add(bg);
+      }
+    }
+
+    // 3. Street Vendor Hotdog & Beverage Carts
+    if (vendorCartCoords.length > 0) {
+      const cartBodyMat = makeMetalMaterial(0xe2e8f0, 0.85, 0.35);
+      const wheelMat = makeMetalMaterial(0x0f172a, 0.8, 0.2);
+      const cartUmbColors = [
+        new THREE.Color(0xfacc15),
+        new THREE.Color(0xef4444),
+        new THREE.Color(0x0284c7),
+        new THREE.Color(0x16a34a),
+      ];
+      for (const vc of vendorCartCoords) {
+        const vg = new THREE.Group();
+        const box = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.05, 1.1), cartBodyMat);
+        box.position.y = 0.65;
+        const wL = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.14, 12), wheelMat);
+        wL.rotation.z = Math.PI / 2;
+        wL.position.set(-0.75, 0.32, 0);
+        const wR = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.14, 12), wheelMat);
+        wR.rotation.z = Math.PI / 2;
+        wR.position.set(0.75, 0.32, 0);
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.6, 6), wheelMat);
+        pole.position.set(0, 1.85, 0);
+        const umbMat = new THREE.MeshStandardMaterial({
+          color: cartUmbColors[vc.colorIdx % cartUmbColors.length],
+          roughness: 0.65,
+        });
+        const umb = new THREE.Mesh(new THREE.ConeGeometry(1.25, 0.65, 8), umbMat);
+        umb.position.set(0, 2.7, 0);
+        vg.add(box, wL, wR, pole, umb);
+        vg.position.set(vc.x, 0.28, vc.z);
+        vg.rotation.y = vc.rot;
+        worldGroup.add(vg);
+      }
+    }
+
+    // 4. Manhattan Fire Escapes on Brick Buildings (Platforms + Zigzag Ladders)
+    if (fireEscapeCoords.length > 0) {
+      const feMat = makeMetalMaterial(0x111827, 0.82, 0.3);
+      for (const fe of fireEscapeCoords) {
+        const sideOffset = fe.side === "east" ? fe.w / 2 + 0.62 : -fe.w / 2 - 0.62;
+        const feX = fe.x + sideOffset;
+        const feLevels = Math.min(6, Math.floor((fe.h - 6) / 4.2));
+        for (let lvl = 1; lvl <= feLevels; lvl++) {
+          const lY = 4.2 * lvl;
+          const plat = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.12, 3.2), feMat);
+          plat.position.set(feX, lY, fe.z);
+          const railFront = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.95, 3.2), feMat);
+          railFront.position.set(fe.side === "east" ? 0.58 : -0.58, 0.52, 0);
+          const railN = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.95, 0.08), feMat);
+          railN.position.set(0, 0.52, -1.56);
+          const railS = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.95, 0.08), feMat);
+          railS.position.set(0, 0.52, 1.56);
+          plat.add(railFront, railN, railS);
+          worldGroup.add(plat);
+
+          if (lvl > 1) {
+            const ladder = new THREE.Mesh(new THREE.BoxGeometry(0.35, 4.4, 0.1), feMat);
+            ladder.position.set(feX, lY - 2.1, fe.z + (lvl % 2 === 0 ? 0.65 : -0.65));
+            ladder.rotation.z = fe.side === "east" ? 0.22 : -0.22;
+            worldGroup.add(ladder);
+          }
+        }
+      }
+    }
+
+    // 5. South Manhattan Cargo Pier & Mooring Waterfront
+    if (theme === "newyork") {
+      const pierMat = new THREE.MeshStandardMaterial({
+        color: 0x451a03,
+        roughness: 0.85,
+        normalMap: getWoodNormal(),
+      });
+      const pierDeck = new THREE.Mesh(new THREE.BoxGeometry(94, 0.95, 42), pierMat);
+      pierDeck.position.set(-6, 0.45, 440);
+      pierDeck.receiveShadow = true;
+      worldGroup.add(pierDeck);
+      walkableDecks.push({ minX: -53, maxX: 41, minZ: 419, maxZ: 461, y: 0.92 });
+
+      const pileMat = makeMetalMaterial(0x1f2937, 0.8, 0.25);
+      for (let px = -48; px <= 36; px += 18) {
+        for (let pz = 422; pz <= 458; pz += 12) {
+          const pile = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.45, 4.5, 8), pileMat);
+          pile.position.set(px, -1.5, pz);
+          worldGroup.add(pile);
+        }
+      }
+
+      const containerMats = [
+        makeMetalMaterial(0xb91c1c, 0.7, 0.35),
+        makeMetalMaterial(0x1d4ed8, 0.7, 0.35),
+        makeMetalMaterial(0x15803d, 0.7, 0.35),
+        makeMetalMaterial(0xc2410c, 0.7, 0.35),
+      ];
+      const containerCoords = [
+        { x: -32, y: 1.85, z: 432, col: 0, rot: 0 },
+        { x: -32, y: 4.35, z: 432, col: 1, rot: 0 },
+        { x: -18, y: 1.85, z: 435, col: 2, rot: 0.1 },
+        { x: -4, y: 1.85, z: 442, col: 3, rot: -0.15 },
+        { x: 12, y: 1.85, z: 434, col: 1, rot: 0 },
+        { x: 12, y: 4.35, z: 434, col: 0, rot: 0 },
+        { x: 26, y: 1.85, z: 440, col: 2, rot: 0.2 },
+      ];
+      for (const cc of containerCoords) {
+        const cMesh = new THREE.Mesh(new THREE.BoxGeometry(6.2, 2.5, 12.4), containerMats[cc.col]);
+        cMesh.position.set(cc.x, cc.y, cc.z);
+        cMesh.rotation.y = cc.rot;
+        cMesh.receiveShadow = true;
+        cMesh.castShadow = true;
+        worldGroup.add(cMesh);
+        buildings.push({
+          minX: cc.x - 3.1,
+          maxX: cc.x + 3.1,
+          minZ: cc.z - 6.2,
+          maxZ: cc.z + 6.2,
+          minY: cc.y - 1.25,
+          height: cc.y + 1.25,
+          cx: cc.x,
+          cz: cc.z,
+        });
+        walkableDecks.push({
+          minX: cc.x - 3.1,
+          maxX: cc.x + 3.1,
+          minZ: cc.z - 6.2,
+          maxZ: cc.z + 6.2,
+          y: cc.y + 1.25,
+        });
+      }
+
+      const buoyHullMat = makeMetalMaterial(0xd97706, 0.6, 0.4);
+      const buoyLightMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+      for (let bi = 0; bi < 6; bi++) {
+        const bx = -140 + bi * 56;
+        const bz = 485 + (bi % 2) * 32;
+        const buoy = new THREE.Group();
+        const hull = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 0.6, 1.8, 10), buoyHullMat);
+        hull.position.y = 0.45;
+        const frame = new THREE.Mesh(new THREE.ConeGeometry(0.8, 2.2, 4), buoyHullMat);
+        frame.position.y = 1.95;
+        const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 8), buoyLightMat);
+        lamp.position.y = 3.15;
+        buoy.add(hull, frame, lamp);
+        buoy.position.set(bx, -0.35, bz);
+        worldGroup.add(buoy);
+        harborBuoys.push({ mesh: buoy, baseZ: bz, phase: bi * 1.1 });
+      }
     }
 
     // ---- Iconic Landmarks ----
@@ -2409,6 +2686,16 @@ export function buildWorldEnvironment(theme: MapTheme): WorldEnvironment {
     for (const pl of policeLights) {
       pl.red.visible = flash;
       pl.blue.visible = !flash;
+    }
+
+    for (const b of harborBuoys) {
+      b.mesh.position.y = -0.35 + Math.sin(time * 1.8 + b.phase) * 0.22;
+      b.mesh.rotation.z = Math.sin(time * 1.2 + b.phase) * 0.08;
+    }
+
+    const beaconPulse = 0.35 + Math.sin(time * 4) * 0.65;
+    for (const mat of aviationBeaconLights) {
+      mat.opacity = Math.max(0.2, beaconPulse);
     }
 
     for (const h of helicopters) {

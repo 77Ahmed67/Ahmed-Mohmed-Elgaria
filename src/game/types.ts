@@ -106,7 +106,7 @@ export const HEROES: Record<HeroId, HeroDef> = {
       defense: "حاسة عنكبوت",
       special: "عنكبوت حديدي",
       heroPower: "عاصفة الشباك",
-      mobility: "تأرجح وتسلق",
+      mobility: "تأرجح وطيران",
       icon: "web",
     },
     heavyKind: "web_slam",
@@ -114,7 +114,7 @@ export const HEROES: Record<HeroId, HeroDef> = {
     toolKind: "web_shot",
     defenseKind: "spider_dodge",
     description:
-      "سريع جداً، يتسلق المباني وناطحات السحاب بسهولة، ويتأرجح بالشباك (Space) مع تثبيت الأعداء.",
+      "سريع جداً، يتسلق المباني وناطحات السحاب، ويطير بأجنحة الشباك ويتأرجح عبر المدينة (Space).",
     maxHp: 138,
     speed: 12.6,
     baseDamage: 33,
@@ -1044,6 +1044,23 @@ export function pickRandomUpgrades(count = 3): UpgradeDef[] {
   return pool.slice(0, count);
 }
 
+export interface LandmarkDef {
+  id: string;
+  name: string;
+  x: number;
+  z: number;
+  icon: string;
+  color: string;
+  desc: string;
+}
+
+export interface EnterableInteriorDef {
+  name: string;
+  x: number;
+  z: number;
+  style: string;
+}
+
 export interface HudState {
   hp: number;
   maxHp: number;
@@ -1090,6 +1107,32 @@ export interface HudState {
   nextZoneName: string | null;
   heroStatusText?: string | null;
   defenseActive?: boolean;
+  radarX?: number;
+  radarZ?: number;
+  playerRotY?: number;
+  camYaw?: number;
+  currentDistrict?: string;
+  activeBeaconDist?: number;
+  activeBeaconName?: string;
+  radarWaypoints?: {
+    x: number;
+    z: number;
+    color: string;
+    label?: string;
+    type?: "target" | "enemy" | "interior" | "landmark" | "custom";
+    icon?: string;
+  }[];
+  landmarks?: LandmarkDef[];
+  interiorsList?: EnterableInteriorDef[];
+  isAiming?: boolean;
+  aimLocked?: boolean;
+  aimTargetName?: string | null;
+  aimTargetDist?: number;
+  aimTargetHpRatio?: number;
+  aimTargetScreenX?: number;
+  aimTargetScreenY?: number;
+  aimTargetIsAerial?: boolean;
+  aimTargetIsSniper?: boolean;
 }
 
 export const INITIAL_HUD: HudState = {
@@ -1138,6 +1181,15 @@ export const INITIAL_HUD: HudState = {
   nextZoneName: null,
   heroStatusText: null,
   defenseActive: false,
+  isAiming: false,
+  aimLocked: false,
+  aimTargetName: null,
+  aimTargetDist: 0,
+  aimTargetHpRatio: 0,
+  aimTargetScreenX: 50,
+  aimTargetScreenY: 50,
+  aimTargetIsAerial: false,
+  aimTargetIsSniper: false,
 };
 
 export interface SectorDef {
@@ -1211,6 +1263,7 @@ export function saveSeriesChampionHero(heroId: HeroId): void {
 
 export type GraphicsQuality = "auto" | "balanced" | "high";
 export type TouchMoveStyle = "joystick" | "dpad" | "both";
+export type AutoTargetMode = "smart" | "nearest" | "aerial" | "crosshair";
 
 export interface MobileSettings {
   graphics: GraphicsQuality;
@@ -1218,6 +1271,10 @@ export interface MobileSettings {
   cameraSensitivity: number;
   controlScale: number;
   haptics: boolean;
+  autoAimEnabled: boolean;
+  autoAimSensitivity: number;
+  autoTargetMode: AutoTargetMode;
+  autoFaceOnAttack: boolean;
 }
 
 export const DEFAULT_MOBILE_SETTINGS: MobileSettings = {
@@ -1226,6 +1283,10 @@ export const DEFAULT_MOBILE_SETTINGS: MobileSettings = {
   cameraSensitivity: 1.15,
   controlScale: 0.8,
   haptics: true,
+  autoAimEnabled: true,
+  autoAimSensitivity: 1.25,
+  autoTargetMode: "smart",
+  autoFaceOnAttack: true,
 };
 
 const MOBILE_SETTINGS_KEY = "avengers3d_mobile_settings_v5";
@@ -1264,6 +1325,25 @@ export function loadMobileSettings(): MobileSettings {
           ? Math.max(0.5, Math.min(1.25, parsed.controlScale))
           : DEFAULT_MOBILE_SETTINGS.controlScale,
       haptics: typeof parsed.haptics === "boolean" ? parsed.haptics : DEFAULT_MOBILE_SETTINGS.haptics,
+      autoAimEnabled:
+        typeof parsed.autoAimEnabled === "boolean"
+          ? parsed.autoAimEnabled
+          : DEFAULT_MOBILE_SETTINGS.autoAimEnabled,
+      autoAimSensitivity:
+        typeof parsed.autoAimSensitivity === "number"
+          ? Math.max(0.4, Math.min(2.0, parsed.autoAimSensitivity))
+          : DEFAULT_MOBILE_SETTINGS.autoAimSensitivity,
+      autoTargetMode:
+        parsed.autoTargetMode === "smart" ||
+        parsed.autoTargetMode === "nearest" ||
+        parsed.autoTargetMode === "aerial" ||
+        parsed.autoTargetMode === "crosshair"
+          ? parsed.autoTargetMode
+          : DEFAULT_MOBILE_SETTINGS.autoTargetMode,
+      autoFaceOnAttack:
+        typeof parsed.autoFaceOnAttack === "boolean"
+          ? parsed.autoFaceOnAttack
+          : DEFAULT_MOBILE_SETTINGS.autoFaceOnAttack,
     };
   } catch {
     return { ...DEFAULT_MOBILE_SETTINGS };

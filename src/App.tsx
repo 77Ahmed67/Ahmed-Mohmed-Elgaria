@@ -8,6 +8,7 @@ import {
   ResultModal,
   RotateDeviceHint,
   SplashScreen,
+  TacticalCityMapModal,
   TitleMissionScreen,
   UpgradeModal,
 } from "./components/Screens";
@@ -57,6 +58,7 @@ export function App() {
   const [heroMergeAnim, setHeroMergeAnim] = useState<boolean>(false);
   const [wipeInfo, setWipeInfo] = useState<{ missionId: number; stars: number } | null>(null);
   const [chapterCutscene, setChapterCutscene] = useState<number | null>(null);
+  const [showTacticalMap, setShowTacticalMap] = useState<boolean>(false);
 
   const hudRef = useRef<HudState>(INITIAL_HUD);
   const lastClearedStarsRef = useRef<number>(3);
@@ -72,7 +74,13 @@ export function App() {
         hudRef.current = nextHud;
         setHud(nextHud);
       },
-      onStateChange: (nextState) => setGameState(nextState),
+      onStateChange: (nextState) => {
+        setGameState(nextState);
+        if (nextState !== "PLAYING") {
+          setShowTacticalMap(false);
+        }
+      },
+      onToggleTacticalMap: () => setShowTacticalMap((prev) => !prev),
       onMissionVictory: (missionId, _isBoss, isFinal) => {
         setClearedMissionId(missionId);
         const latestHud = hudRef.current;
@@ -261,6 +269,8 @@ export function App() {
           onFlight={() => engineRef.current?.toggleFlightOrSwing()}
           onAscend={(active) => engineRef.current?.setAscendHeld(active)}
           onDescend={(active) => engineRef.current?.toggleDescend(active)}
+          onOpenTacticalMap={() => setShowTacticalMap(true)}
+          onToggleAim={() => engineRef.current?.toggleAimMode()}
         />
       )}
 
@@ -325,6 +335,21 @@ export function App() {
         <ChapterCutsceneOverlay
           completedChapter={chapterCutscene}
           onFinish={handleFinishCutscene}
+        />
+      )}
+
+      {showTacticalMap && (
+        <TacticalCityMapModal
+          hud={hud}
+          onClose={() => setShowTacticalMap(false)}
+          onSetCustomWaypoint={(x, z, name) => {
+            engineRef.current?.setCustomWaypoint(x, z, name);
+            audioRef.current.playClick();
+          }}
+          onClearCustomWaypoint={() => {
+            engineRef.current?.clearCustomWaypoint();
+            audioRef.current.playClick();
+          }}
         />
       )}
 

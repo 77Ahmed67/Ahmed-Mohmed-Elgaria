@@ -3,11 +3,13 @@ import {
   CHAPTERS,
   DEFAULT_MOBILE_SETTINGS,
   Difficulty,
+  EnterableInteriorDef,
   HEROES,
   HERO_LIST,
   HeroId,
   HudState,
   LOCOMOTION_BADGES,
+  LandmarkDef,
   MAPS,
   MISSIONS,
   MapTheme,
@@ -29,9 +31,12 @@ import {
   ChevronRight,
   Clock,
   Compass,
+  Crosshair,
   Gamepad2,
+  MapPin,
   Maximize,
   Minimize,
+  Navigation,
   Play,
   RotateCcw,
   Settings,
@@ -47,6 +52,8 @@ import {
   VolumeX,
   X,
   Zap,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 
 /* ==================== 1. SPLASH SCREEN ==================== */
@@ -717,6 +724,917 @@ export const TitleMissionScreen: React.FC<{
   );
 };
 
+/* ==================== 3.5 CITY MINIMAP & TACTICAL FULL MAP ==================== */
+export const CityMinimap: React.FC<{
+  hud: HudState;
+  onOpenTacticalMap: () => void;
+}> = ({ hud, onOpenTacticalMap }) => {
+  const [zoomLevel, setZoomLevel] = useState<1 | 2 | 3>(2);
+  const px = hud.radarX || 0;
+  const pz = hud.radarZ || 0;
+  const rotY = hud.playerRotY || 0;
+
+  // View ranges in world meters: 85m (tactical street), 170m (blocks), 340m (district)
+  const viewRange = zoomLevel === 1 ? 85 : zoomLevel === 2 ? 170 : 340;
+  const svgSize = 150;
+  const cx = 75;
+  const cy = 75;
+  const maxR = 67;
+  const scale = maxR / viewRange;
+
+  // NS Avenues: [-440, -396, -352, -308, -264, -220, -176, -132, -88, -44, 0, 44, 88, 132, 176, 220, 264, 308, 352]
+  const avenues = [-440, -396, -352, -308, -264, -220, -176, -132, -88, -44, 0, 44, 88, 132, 176, 220, 264, 308, 352];
+  // EW Streets: [-440, -396, -352, -308, -264, -220, -176, -132, -88, -44, 0, 44, 88, 132, 176, 220, 264, 308, 352, 396]
+  const streets = [-440, -396, -352, -308, -264, -220, -176, -132, -88, -44, 0, 44, 88, 132, 176, 220, 264, 308, 352, 396];
+
+  const visibleAvenues = avenues.filter((ax) => Math.abs(ax - px) <= viewRange + 25);
+  const visibleStreets = streets.filter((az) => Math.abs(az - pz) <= viewRange + 25);
+
+  // Central Park bounds: [-210, -210] to [-60, -60]
+  const cpMinX = cx + (-210 - px) * scale;
+  const cpMaxX = cx + (-60 - px) * scale;
+  const cpMinZ = cy + (-210 - pz) * scale;
+  const cpMaxZ = cy + (-60 - pz) * scale;
+  const showCentralPark = cpMaxX > 0 && cpMinX < svgSize && cpMaxZ > 0 && cpMinZ < svgSize;
+
+  // Island land bounds: [-468, -468] to [376, 422]
+  const islMinX = cx + (-468 - px) * scale;
+  const islMaxX = cx + (376 - px) * scale;
+  const islMinZ = cy + (-468 - pz) * scale;
+  const islMaxZ = cy + (422 - pz) * scale;
+
+  // Active target waypoint
+  const targetWp = (hud.radarWaypoints || []).find((w) => w.type === "target" || w.type === "custom");
+  let targetDistMeters = 0;
+  let targetScreenX = 0;
+  let targetScreenY = 0;
+
+  if (targetWp) {
+    const tdx = targetWp.x - px;
+    const tdz = targetWp.z - pz;
+    targetDistMeters = Math.round(Math.hypot(tdx, tdz));
+    const tRelX = tdx * scale;
+    const tRelZ = tdz * scale;
+    const tDist = Math.hypot(tRelX, tRelZ);
+    if (tDist <= maxR - 8) {
+      targetScreenX = cx + tRelX;
+      targetScreenY = cy + tRelZ;
+    } else {
+      targetScreenX = cx + (tRelX / tDist) * (maxR - 7);
+      targetScreenY = cy + (tRelZ / tDist) * (maxR - 7);
+    }
+  }
+
+  return (
+    <div className="pointer-events-auto relative flex flex-col items-center select-none shrink-0 group">
+      {/* District Pill Header */}
+      <div className="flex items-center justify-between w-full px-2.5 py-1 rounded-t-2xl bg-slate-950/95 border-t border-x border-sky-400/40 text-[10px] font-black text-sky-300 shadow">
+        <span className="truncate max-w-[95px] sm:max-w-[125px]">
+          {hud.currentDistrict || "ميدتاون"}
+        </span>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setZoomLevel((z) => (z === 1 ? 2 : z === 2 ? 3 : 1));
+            }}
+            className="px-1.5 py-0.5 rounded-md bg-white/10 hover:bg-white/20 text-white font-mono text-[9px] cursor-pointer"
+            title="تبديل مقياس الرادار (85م / 170م / 340م)"
+          >
+            {zoomLevel === 1 ? "قريب" : zoomLevel === 2 ? "متوسط" : "شامل"}
+          </button>
+          <button
+            type="button"
+            onClick={onOpenTacticalMap}
+            className="p-1 rounded-md bg-sky-500/20 hover:bg-sky-500/40 text-sky-200 cursor-pointer flex items-center justify-center"
+            title="فتح الخريطة التكتيكية الشاملة (M)"
+          >
+            <Maximize className="w-3 h-3" />
+          </button>
+        </div>
+      </div>
+
+      {/* Circular Radar Card */}
+      <div
+        onClick={onOpenTacticalMap}
+        className="relative w-36 h-36 sm:w-44 sm:h-44 rounded-b-2xl border-b border-x border-sky-400/35 bg-slate-950/95 overflow-hidden shadow-2xl flex items-center justify-center cursor-pointer transition hover:border-sky-400/60"
+      >
+        <svg viewBox="0 0 150 150" className="w-full h-full">
+          <defs>
+            <clipPath id="radarMask">
+              <circle cx={cx} cy={cy} r={maxR} />
+            </clipPath>
+          </defs>
+
+          {/* Deep Ocean Water Background */}
+          <circle cx={cx} cy={cy} r={maxR} fill="#0b1b2d" />
+
+          {/* Clipped Island Land & Road Grid */}
+          <g clipPath="url(#radarMask)">
+            {/* Island Land Surface */}
+            <rect
+              x={islMinX}
+              y={islMinZ}
+              width={Math.max(0, islMaxX - islMinX)}
+              height={Math.max(0, islMaxZ - islMinZ)}
+              fill="#131e2c"
+              stroke="#334155"
+              strokeWidth="1.2"
+            />
+
+            {/* Central Park Lush Green Reserve */}
+            {showCentralPark && (
+              <rect
+                x={cpMinX}
+                y={cpMinZ}
+                width={Math.max(0, cpMaxX - cpMinX)}
+                height={Math.max(0, cpMaxZ - cpMinZ)}
+                fill="#14532d"
+                stroke="#16a34a"
+                strokeWidth="0.8"
+                rx="2"
+                opacity="0.85"
+              />
+            )}
+
+            {/* NS Avenues (Vertical Road Bands) */}
+            {visibleAvenues.map((ax) => {
+              const rx = cx + (ax - px) * scale;
+              return (
+                <line
+                  key={`av-${ax}`}
+                  x1={rx}
+                  y1={cy - maxR}
+                  x2={rx}
+                  y2={cy + maxR}
+                  stroke="#1e293b"
+                  strokeWidth="3.4"
+                />
+              );
+            })}
+
+            {/* EW Streets (Horizontal Road Bands) */}
+            {visibleStreets.map((az) => {
+              const rz = cy + (az - pz) * scale;
+              return (
+                <line
+                  key={`st-${az}`}
+                  x1={cx - maxR}
+                  y1={rz}
+                  x2={cx + maxR}
+                  y2={rz}
+                  stroke="#1e293b"
+                  strokeWidth="3.4"
+                />
+              );
+            })}
+
+            {/* Center Lane Stripes */}
+            {visibleAvenues.map((ax) => {
+              const rx = cx + (ax - px) * scale;
+              return (
+                <line
+                  key={`cav-${ax}`}
+                  x1={rx}
+                  y1={cy - maxR}
+                  x2={rx}
+                  y2={cy + maxR}
+                  stroke="#334155"
+                  strokeWidth="0.75"
+                  strokeDasharray="2.5,2.5"
+                />
+              );
+            })}
+            {visibleStreets.map((az) => {
+              const rz = cy + (az - pz) * scale;
+              return (
+                <line
+                  key={`cst-${az}`}
+                  x1={cx - maxR}
+                  y1={rz}
+                  x2={cx + maxR}
+                  y2={rz}
+                  stroke="#334155"
+                  strokeWidth="0.75"
+                  strokeDasharray="2.5,2.5"
+                />
+              );
+            })}
+
+            {/* Dashed Navigation Line toward Target */}
+            {targetWp && (
+              <line
+                x1={cx}
+                y1={cy}
+                x2={targetScreenX}
+                y2={targetScreenY}
+                stroke={targetWp.color || "#f59e0b"}
+                strokeWidth="1.2"
+                strokeDasharray="3,3"
+                opacity="0.9"
+              />
+            )}
+
+            {/* Waypoints & Entity Pins */}
+            {(hud.radarWaypoints || []).map((wp, i) => {
+              const rx = (wp.x - px) * scale;
+              const rz = (wp.z - pz) * scale;
+              const dist = Math.hypot(rx, rz);
+              if (dist > maxR - 4) return null;
+              const sx = cx + rx;
+              const sy = cy + rz;
+
+              if (wp.type === "interior") {
+                return (
+                  <rect
+                    key={i}
+                    x={sx - 2.5}
+                    y={sy - 2.5}
+                    width="5"
+                    height="5"
+                    fill="#06b6d4"
+                    rx="1"
+                    stroke="#ffffff"
+                    strokeWidth="0.6"
+                  />
+                );
+              }
+              if (wp.type === "landmark") {
+                return (
+                  <circle
+                    key={i}
+                    cx={sx}
+                    cy={sy}
+                    r="3.4"
+                    fill={wp.color || "#a855f7"}
+                    stroke="#ffffff"
+                    strokeWidth="0.7"
+                  />
+                );
+              }
+              if (wp.type === "enemy") {
+                return (
+                  <circle
+                    key={i}
+                    cx={sx}
+                    cy={sy}
+                    r="2.8"
+                    fill={wp.color || "#ef4444"}
+                    stroke="#ffffff"
+                    strokeWidth="0.5"
+                  />
+                );
+              }
+              return (
+                <circle
+                  key={i}
+                  cx={sx}
+                  cy={sy}
+                  r="3.5"
+                  fill={wp.color || "#f59e0b"}
+                  stroke="#ffffff"
+                  strokeWidth="0.8"
+                />
+              );
+            })}
+
+            {/* Pulsing Beacon for Mission Target / Custom GPS */}
+            {targetWp && (
+              <g transform={`translate(${targetScreenX}, ${targetScreenY})`}>
+                <circle r="4.4" fill={targetWp.color || "#f59e0b"} stroke="#ffffff" strokeWidth="1" />
+                <circle
+                  r="7.8"
+                  fill="none"
+                  stroke={targetWp.color || "#f59e0b"}
+                  strokeWidth="0.9"
+                  opacity="0.75"
+                  strokeDasharray="2.5,2.5"
+                />
+              </g>
+            )}
+
+            {/* Player Vision Cone & Facing Arrow */}
+            <g transform={`translate(${cx}, ${cy}) rotate(${(-rotY * 180) / Math.PI + 180})`}>
+              <path
+                d="M 0 0 L -15 -30 A 32 32 0 0 1 15 -30 Z"
+                fill="#10b981"
+                fillOpacity="0.25"
+              />
+              <polygon points="0,-8 5,6 0,3 -5,6" fill="#10b981" stroke="#ffffff" strokeWidth="0.9" />
+            </g>
+          </g>
+
+          {/* Concentric Range Rings */}
+          <circle cx={cx} cy={cy} r={maxR} fill="none" stroke="#38bdf8" strokeWidth="1.2" strokeOpacity="0.4" />
+          <circle cx={cx} cy={cy} r={maxR * 0.55} fill="none" stroke="#38bdf8" strokeWidth="0.6" strokeOpacity="0.22" strokeDasharray="3,3" />
+
+          {/* Compass Cardinal Labels */}
+          <text x={cx} y="15" textAnchor="middle" fill="#38bdf8" fontSize="8" fontWeight="bold">
+            ش
+          </text>
+          <text x={cx} y="145" textAnchor="middle" fill="#94a3b8" fontSize="8" fontWeight="bold">
+            ج
+          </text>
+          <text x="141" y={cy + 3} textAnchor="middle" fill="#94a3b8" fontSize="8" fontWeight="bold">
+            ق
+          </text>
+          <text x="9" y={cy + 3} textAnchor="middle" fill="#94a3b8" fontSize="8" fontWeight="bold">
+            غ
+          </text>
+        </svg>
+
+        {/* Distance Indicator Pill */}
+        <div className="absolute bottom-1 px-2.5 py-0.5 rounded-full bg-slate-950/90 border border-amber-400/40 text-[9px] font-black text-amber-300 font-mono-num flex items-center gap-1 shadow-lg">
+          <span>🎯</span>
+          <span>{targetDistMeters > 0 ? `${targetDistMeters}م` : "استكشاف"}</span>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* ==================== 3.6 FULL-SCREEN TACTICAL CITY MAP MODAL ==================== */
+export const TacticalCityMapModal: React.FC<{
+  hud: HudState;
+  onClose: () => void;
+  onSetCustomWaypoint: (x: number, z: number, name: string) => void;
+  onClearCustomWaypoint: () => void;
+}> = ({ hud, onClose, onSetCustomWaypoint, onClearCustomWaypoint }) => {
+  const [filter, setFilter] = useState<"all" | "missions" | "landmarks" | "interiors">("all");
+  const px = hud.radarX || 0;
+  const pz = hud.radarZ || 0;
+  const rotY = hud.playerRotY || 0;
+
+  // Key M or Escape listener to close
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.code === "KeyM" || e.code === "Escape") {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [onClose]);
+
+  // Full Manhattan Map Bounds in World Space
+  // Island: minX: -468, maxX: 376, minZ: -468, maxZ: 422
+  const mapMinX = -540;
+  const mapMaxX = 460;
+  const mapMinZ = -520;
+  const mapMaxZ = 500;
+  const mapW = mapMaxX - mapMinX; // 1000
+  const mapH = mapMaxZ - mapMinZ; // 1020
+
+  const worldToMap = (wx: number, wz: number) => {
+    const xPct = ((wx - mapMinX) / mapW) * 100;
+    const yPct = ((wz - mapMinZ) / mapH) * 100;
+    return { x: xPct, y: yPct };
+  };
+
+  const avenues = [-440, -396, -352, -308, -264, -220, -176, -132, -88, -44, 0, 44, 88, 132, 176, 220, 264, 308, 352];
+  const streets = [-440, -396, -352, -308, -264, -220, -176, -132, -88, -44, 0, 44, 88, 132, 176, 220, 264, 308, 352, 396];
+
+  const landmarks: LandmarkDef[] = hud.landmarks || [
+    { id: "stark", name: "برج ستارك والأفنجرز", x: -22, z: -176, icon: "🏢", color: "#38bdf8", desc: "المقر الرئيسي والمختبر التكنولوجي للأبطال" },
+    { id: "sanctum", name: "معبد سانكتوم سانكتوروم", x: -198, z: 198, icon: "🏛️", color: "#f59e0b", desc: "مقر دكتور سترينج والآثار السحرية القديمة" },
+    { id: "expo", name: "قبة ستارك إكسبو", x: -198, z: -22, icon: "🌐", color: "#06b6d4", desc: "قبة المعارض والابتكارات الهندسية المتقدمة" },
+    { id: "madison", name: "ساحة ماديسون أرينا", x: 176, z: 66, icon: "🏟️", color: "#ec4899", desc: "الملعب والساحة المركزية لمواجهة التهديدات" },
+    { id: "empire", name: "ناطحة سحاب إمباير", x: 110, z: -198, icon: "🗼", color: "#a855f7", desc: "أعلى نقطة رصد وهوائي اتصالات في المدينة" },
+    { id: "park", name: "حديقة سنترال بارك", x: -132, z: -132, icon: "🌳", color: "#22c55e", desc: "المساحات الخضراء والبحيرات التوأم وسط المدينة" },
+    { id: "harbor", name: "الميناء الجنوبي ورصيف البضائع", x: -6, z: 440, icon: "⚓", color: "#3b82f6", desc: "أرصفة الشحن والحاويات وقوارب الدورية البحرية" },
+  ];
+
+  const interiorsList: EnterableInteriorDef[] = hud.interiorsList || [];
+
+  const handleSvgClick = (e: React.MouseEvent<SVGSVGElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const clickX = e.clientX - rect.left;
+    const clickY = e.clientY - rect.top;
+    const wx = Math.round(mapMinX + (clickX / rect.width) * mapW);
+    const wz = Math.round(mapMinZ + (clickY / rect.height) * mapH);
+    onSetCustomWaypoint(wx, wz, `نقطة إحداثية (${wx}, ${wz})`);
+  };
+
+  const customWp = (hud.radarWaypoints || []).find((w) => w.type === "custom");
+  const targetWp = (hud.radarWaypoints || []).find((w) => w.type === "target");
+
+  const playerPos = worldToMap(px, pz);
+
+  return (
+    <div
+      dir="rtl"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-2 sm:p-4 overflow-y-auto"
+    >
+      <div className="w-full max-w-6xl max-h-[96dvh] rounded-3xl border border-sky-400/40 bg-gradient-to-b from-slate-900/95 via-slate-950/98 to-black/98 shadow-2xl flex flex-col overflow-hidden">
+        {/* Top Header */}
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3 border-b border-white/10 bg-slate-950/80">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-sky-500/20 border border-sky-400/40 flex items-center justify-center text-sky-400">
+              <Compass className="w-6 h-6 animate-spin-slow" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-base sm:text-xl font-black text-white">خريطة المدينة الاستراتيجية</h2>
+                <span className="px-2 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/30 text-sky-300 text-[10px] font-black font-mono-num">
+                  مانهاتن 3D
+                </span>
+              </div>
+              <p className="text-xs text-slate-400">
+                موقعك الحالي: <strong className="text-white font-mono-num">{hud.currentDistrict || "ميدتاون"}</strong> (X: {Math.round(px)}, Z: {Math.round(pz)})
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {customWp && (
+              <button
+                type="button"
+                onClick={onClearCustomWaypoint}
+                className="px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/40 text-rose-300 font-bold text-xs cursor-pointer flex items-center gap-1.5"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>إلغاء مسار GPS</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white cursor-pointer"
+              title="إغلاق (Esc أو M)"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Content Split: Left POI Directory (30%) & Right Interactive Map (70%) */}
+        <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
+          {/* Side Panel: Directory & Waypoint Selection */}
+          <div className="w-full lg:w-80 border-b lg:border-b-0 lg:border-l border-white/10 p-3 sm:p-4 flex flex-col gap-3 overflow-y-auto shrink-0 bg-slate-950/60">
+            {/* Filter Tabs */}
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-white/5 border border-white/10 text-xs">
+              <button
+                type="button"
+                onClick={() => setFilter("all")}
+                className={`flex-1 py-1 rounded-lg font-bold transition ${
+                  filter === "all" ? "bg-sky-500 text-white" : "text-slate-400 hover:text-white"
+                }`}
+              >
+                الكل
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilter("missions")}
+                className={`flex-1 py-1 rounded-lg font-bold transition ${
+                  filter === "missions" ? "bg-amber-500 text-slate-950" : "text-slate-400 hover:text-white"
+                }`}
+              >
+                المهام
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilter("landmarks")}
+                className={`flex-1 py-1 rounded-lg font-bold transition ${
+                  filter === "landmarks" ? "bg-purple-500 text-white" : "text-slate-400 hover:text-white"
+                }`}
+              >
+                المعالم
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilter("interiors")}
+                className={`flex-1 py-1 rounded-lg font-bold transition ${
+                  filter === "interiors" ? "bg-teal-500 text-white" : "text-slate-400 hover:text-white"
+                }`}
+              >
+                مفتوحة
+              </button>
+            </div>
+
+            {/* Active GPS Waypoint Card */}
+            {customWp && (
+              <div className="rounded-2xl border border-sky-400/40 bg-sky-950/50 p-3 space-y-1 shadow">
+                <div className="flex items-center justify-between text-xs font-black text-sky-300">
+                  <div className="flex items-center gap-1.5">
+                    <Navigation className="w-4 h-4 text-sky-400 animate-pulse" />
+                    <span>مسار GPS النشط</span>
+                  </div>
+                  <span className="font-mono-num text-[11px] text-white">
+                    {Math.round(Math.hypot(customWp.x - px, customWp.z - pz))}م
+                  </span>
+                </div>
+                <div className="text-sm font-bold text-white">{customWp.label}</div>
+                <p className="text-[11px] text-slate-300">يظهر شعاع ضوئي سماوي عمودي في العالم لتوجيهك للهدف.</p>
+              </div>
+            )}
+
+            {/* Mission Objective Card */}
+            <div className="rounded-2xl border border-amber-400/40 bg-amber-950/30 p-3 space-y-1.5 shadow">
+              <div className="flex items-center justify-between text-xs font-black text-amber-300">
+                <span>الهدف الاستراتيجي النشط</span>
+                <span className="font-mono-num">
+                  {hud.objectiveCurrent} / {hud.objectiveTarget}
+                </span>
+              </div>
+              <div className="text-xs font-bold text-white">{hud.objectiveText}</div>
+              {hud.activeBeaconName && (
+                <div className="flex items-center justify-between text-[11px] font-bold text-slate-300 bg-white/5 rounded-lg px-2 py-1">
+                  <span>الوجهة: {hud.activeBeaconName}</span>
+                  <span className="text-amber-400 font-mono-num">{hud.activeBeaconDist ?? hud.nextZoneDist}م</span>
+                </div>
+              )}
+            </div>
+
+            {/* POI List */}
+            <div className="space-y-2 flex-1">
+              <div className="text-xs font-black text-slate-400">وجهات المدينة القابلة للتتبع:</div>
+              {/* Landmarks */}
+              {(filter === "all" || filter === "landmarks") &&
+                landmarks.map((lm) => {
+                  const dist = Math.round(Math.hypot(lm.x - px, lm.z - pz));
+                  return (
+                    <div
+                      key={lm.id}
+                      className="rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 p-2.5 transition flex items-center justify-between gap-2"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-xl shrink-0">{lm.icon}</span>
+                        <div className="min-w-0">
+                          <div className="text-xs font-black text-white truncate">{lm.name}</div>
+                          <div className="text-[10px] text-slate-400 truncate">{lm.desc}</div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-[10px] font-bold text-slate-300 font-mono-num">{dist}م</span>
+                        <button
+                          type="button"
+                          onClick={() => onSetCustomWaypoint(lm.x, lm.z, lm.name)}
+                          className="px-2 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-white text-[10px] font-black cursor-pointer"
+                        >
+                          GPS
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+
+              {/* Enterable Buildings */}
+              {(filter === "all" || filter === "interiors") &&
+                interiorsList.map((intr, idx) => {
+                  const dist = Math.round(Math.hypot(intr.x - px, intr.z - pz));
+                  return (
+                    <div
+                      key={`intr-${idx}`}
+                      className="rounded-xl border border-teal-500/20 bg-teal-950/20 hover:bg-teal-950/40 p-2.5 transition flex items-center justify-between gap-2"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-base shrink-0">🚪</span>
+                        <div className="min-w-0">
+                          <div className="text-xs font-black text-teal-200 truncate">{intr.name}</div>
+                          <div className="text-[10px] text-slate-400 truncate">مبنى مفتوح بالكامل للتجول</div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-[10px] font-bold text-slate-300 font-mono-num">{dist}م</span>
+                        <button
+                          type="button"
+                          onClick={() => onSetCustomWaypoint(intr.x, intr.z, intr.name)}
+                          className="px-2 py-1 rounded-lg bg-teal-500 hover:bg-teal-400 text-white text-[10px] font-black cursor-pointer"
+                        >
+                          دخول
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          </div>
+
+          {/* Interactive Tactical City Map Canvas / SVG */}
+          <div className="flex-1 relative flex items-center justify-center p-2 sm:p-4 bg-slate-950/90 overflow-hidden">
+            <div className="relative w-full max-w-2xl aspect-square rounded-2xl border border-sky-400/30 bg-[#091726] shadow-2xl overflow-hidden">
+              <svg
+                viewBox="0 0 100 102"
+                className="w-full h-full cursor-crosshair"
+                onClick={handleSvgClick}
+              >
+                {/* Island Landmass Base */}
+                {(() => {
+                  const p1 = worldToMap(-468, -468);
+                  const p2 = worldToMap(376, 422);
+                  return (
+                    <rect
+                      x={p1.x}
+                      y={p1.y}
+                      width={p2.x - p1.x}
+                      height={p2.y - p1.y}
+                      fill="#131e2c"
+                      stroke="#475569"
+                      strokeWidth="0.8"
+                      rx="2"
+                    />
+                  );
+                })()}
+
+                {/* Brooklyn Shoreline to the East */}
+                {(() => {
+                  const pBk1 = worldToMap(568, -450);
+                  const pBk2 = worldToMap(708, 410);
+                  return (
+                    <rect
+                      x={pBk1.x}
+                      y={pBk1.y}
+                      width={Math.max(0, pBk2.x - pBk1.x)}
+                      height={Math.max(0, pBk2.y - pBk1.y)}
+                      fill="#0f172a"
+                      stroke="#334155"
+                      strokeWidth="0.6"
+                      rx="1"
+                    />
+                  );
+                })()}
+
+                {/* 3 Bridges to Brooklyn */}
+                {[-176, 0, 176].map((bz) => {
+                  const bStart = worldToMap(376, bz);
+                  const bEnd = worldToMap(568, bz);
+                  return (
+                    <line
+                      key={`br-${bz}`}
+                      x1={bStart.x}
+                      y1={bStart.y}
+                      x2={bEnd.x}
+                      y2={bEnd.y}
+                      stroke="#dc2626"
+                      strokeWidth="1.2"
+                      strokeDasharray="2,1"
+                    />
+                  );
+                })}
+
+                {/* Central Park Lush Green Polygon with Lakes */}
+                {(() => {
+                  const cp1 = worldToMap(-210, -210);
+                  const cp2 = worldToMap(-60, -60);
+                  return (
+                    <g>
+                      <rect
+                        x={cp1.x}
+                        y={cp1.y}
+                        width={cp2.x - cp1.x}
+                        height={cp2.y - cp1.y}
+                        fill="#14532d"
+                        stroke="#16a34a"
+                        strokeWidth="0.6"
+                        rx="1.5"
+                      />
+                      {/* Central Park Twin Lakes */}
+                      {(() => {
+                        const lk1 = worldToMap(-110, -110);
+                        const lk2 = worldToMap(-154, -154);
+                        return (
+                          <>
+                            <circle cx={lk1.x} cy={lk1.y} r="2.2" fill="#0284c7" stroke="#38bdf8" strokeWidth="0.3" />
+                            <circle cx={lk2.x} cy={lk2.y} r="2.1" fill="#0284c7" stroke="#38bdf8" strokeWidth="0.3" />
+                          </>
+                        );
+                      })()}
+                    </g>
+                  );
+                })()}
+
+                {/* South Battery Park */}
+                {(() => {
+                  const bp1 = worldToMap(-66, 350);
+                  const bp2 = worldToMap(110, 400);
+                  return (
+                    <rect
+                      x={bp1.x}
+                      y={bp1.y}
+                      width={bp2.x - bp1.x}
+                      height={bp2.y - bp1.y}
+                      fill="#14532d"
+                      stroke="#16a34a"
+                      strokeWidth="0.5"
+                      rx="1"
+                    />
+                  );
+                })()}
+
+                {/* South Cargo Pier */}
+                {(() => {
+                  const pier1 = worldToMap(-53, 419);
+                  const pier2 = worldToMap(41, 461);
+                  return (
+                    <rect
+                      x={pier1.x}
+                      y={pier1.y}
+                      width={pier2.x - pier1.x}
+                      height={pier2.y - pier1.y}
+                      fill="#78350f"
+                      stroke="#92400e"
+                      strokeWidth="0.5"
+                      rx="0.5"
+                    />
+                  );
+                })()}
+
+                {/* NS Avenues (Vertical Roads) */}
+                {avenues.map((ax) => {
+                  const pTop = worldToMap(ax, -468);
+                  const pBot = worldToMap(ax, 422);
+                  return (
+                    <line
+                      key={`av-${ax}`}
+                      x1={pTop.x}
+                      y1={pTop.y}
+                      x2={pBot.x}
+                      y2={pBot.y}
+                      stroke="#1e293b"
+                      strokeWidth="1.2"
+                    />
+                  );
+                })}
+
+                {/* EW Streets (Horizontal Roads) */}
+                {streets.map((az) => {
+                  const pLeft = worldToMap(-468, az);
+                  const pRight = worldToMap(376, az);
+                  return (
+                    <line
+                      key={`st-${az}`}
+                      x1={pLeft.x}
+                      y1={pLeft.y}
+                      x2={pRight.x}
+                      y2={pRight.y}
+                      stroke="#1e293b"
+                      strokeWidth="1.2"
+                    />
+                  );
+                })}
+
+                {/* Enterable Buildings Markers */}
+                {interiorsList.map((intr, idx) => {
+                  const pos = worldToMap(intr.x, intr.z);
+                  return (
+                    <g key={`int-${idx}`}>
+                      <rect
+                        x={pos.x - 1.2}
+                        y={pos.y - 1.2}
+                        width="2.4"
+                        height="2.4"
+                        fill="#06b6d4"
+                        stroke="#ffffff"
+                        strokeWidth="0.4"
+                        rx="0.4"
+                      />
+                    </g>
+                  );
+                })}
+
+                {/* Landmarks Markers & Labels */}
+                {landmarks.map((lm) => {
+                  const pos = worldToMap(lm.x, lm.z);
+                  return (
+                    <g key={`lm-${lm.id}`}>
+                      <circle cx={pos.x} cy={pos.y} r="2.2" fill={lm.color} stroke="#ffffff" strokeWidth="0.5" />
+                      <text
+                        x={pos.x}
+                        y={pos.y - 3}
+                        textAnchor="middle"
+                        fill="#ffffff"
+                        fontSize="2.4"
+                        fontWeight="bold"
+                        className="drop-shadow"
+                      >
+                        {lm.name.split(" ")[0]}
+                      </text>
+                    </g>
+                  );
+                })}
+
+                {/* Active Mission Target Beacon */}
+                {targetWp && (() => {
+                  const pos = worldToMap(targetWp.x, targetWp.z);
+                  return (
+                    <g>
+                      <circle cx={pos.x} cy={pos.y} r="3.2" fill="#f59e0b" stroke="#ffffff" strokeWidth="0.8" />
+                      <circle cx={pos.x} cy={pos.y} r="6.2" fill="none" stroke="#f59e0b" strokeWidth="0.6" strokeDasharray="1.5,1.5" className="animate-pulse" />
+                      <text x={pos.x} y={pos.y + 5.5} textAnchor="middle" fill="#f59e0b" fontSize="2.5" fontWeight="bold">
+                        {targetWp.label || "الهدف"}
+                      </text>
+                    </g>
+                  );
+                })()}
+
+                {/* Custom GPS Waypoint Marker */}
+                {customWp && (() => {
+                  const pos = worldToMap(customWp.x, customWp.z);
+                  return (
+                    <g>
+                      <circle cx={pos.x} cy={pos.y} r="3.0" fill="#a855f7" stroke="#ffffff" strokeWidth="0.8" />
+                      <circle cx={pos.x} cy={pos.y} r="5.8" fill="none" stroke="#a855f7" strokeWidth="0.6" strokeDasharray="1.5,1.5" className="animate-ping" />
+                      <text x={pos.x} y={pos.y + 5.2} textAnchor="middle" fill="#c084fc" fontSize="2.4" fontWeight="bold">
+                        GPS
+                      </text>
+                    </g>
+                  );
+                })()}
+
+                {/* Connection Line from Player to Active Target */}
+                {targetWp && (() => {
+                  const tPos = worldToMap(targetWp.x, targetWp.z);
+                  return (
+                    <line
+                      x1={playerPos.x}
+                      y1={playerPos.y}
+                      x2={tPos.x}
+                      y2={tPos.y}
+                      stroke="#f59e0b"
+                      strokeWidth="0.75"
+                      strokeDasharray="2,2"
+                      opacity="0.85"
+                    />
+                  );
+                })()}
+
+                {/* Connection Line from Player to Custom Waypoint */}
+                {customWp && (() => {
+                  const cPos = worldToMap(customWp.x, customWp.z);
+                  return (
+                    <line
+                      x1={playerPos.x}
+                      y1={playerPos.y}
+                      x2={cPos.x}
+                      y2={cPos.y}
+                      stroke="#a855f7"
+                      strokeWidth="0.75"
+                      strokeDasharray="2,2"
+                      opacity="0.85"
+                    />
+                  );
+                })()}
+
+                {/* Live Player Beacon & Heading Arrow */}
+                <g transform={`translate(${playerPos.x}, ${playerPos.y})`}>
+                  <circle r="4.2" fill="#10b981" fillOpacity="0.25" />
+                  <circle r="2.4" fill="#10b981" stroke="#ffffff" strokeWidth="0.7" />
+                  <g transform={`rotate(${(-rotY * 180) / Math.PI + 180})`}>
+                    <polygon points="0,-4.5 2.5,2.5 0,1.2 -2.5,2.5" fill="#ffffff" />
+                  </g>
+                </g>
+
+                {/* Compass Rose on Map Top-Right */}
+                <g transform="translate(90, 10)">
+                  <circle r="6" fill="#0f172a" stroke="#38bdf8" strokeWidth="0.6" />
+                  <text x="0" y="-1.5" textAnchor="middle" fill="#38bdf8" fontSize="3.5" fontWeight="black">
+                    N
+                  </text>
+                  <text x="0" y="4.5" textAnchor="middle" fill="#94a3b8" fontSize="2.8" fontWeight="bold">
+                    S
+                  </text>
+                </g>
+              </svg>
+
+              {/* Click prompt overlay */}
+              <div className="absolute top-2 right-2 px-2.5 py-1 rounded-xl bg-slate-950/85 border border-white/15 text-[10px] text-slate-300 font-bold pointer-events-none shadow">
+                انقر على أي نقطة لتثبيت علامة GPS
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Bottom Legend Bar */}
+        <div className="px-4 sm:px-6 py-2.5 border-t border-white/10 bg-slate-950/90 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-4 text-slate-300">
+            <div className="flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
+              <span>موقعك الحالي</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
+              <span>هدف المهمة النشط</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-purple-400" />
+              <span>مسار GPS محدد</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-sm bg-teal-400" />
+              <span>مبنى مفتوح بالكامل</span>
+            </div>
+          </div>
+          <div className="text-[11px] text-slate-400 font-bold">
+            اضغط <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-white font-mono">M</kbd> أو <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-white font-mono">ESC</kbd> للإغلاق
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 /* ==================== 4. GAMEPLAY HUD (DESKTOP + MOBILE TOUCH) ==================== */
 export const GameHud: React.FC<{
   hud: HudState;
@@ -739,6 +1657,8 @@ export const GameHud: React.FC<{
   onFlight: () => void;
   onAscend: (active: boolean) => void;
   onDescend: (active: boolean) => void;
+  onOpenTacticalMap?: () => void;
+  onToggleAim?: () => void;
 }> = ({
   hud,
   muted,
@@ -760,6 +1680,8 @@ export const GameHud: React.FC<{
   onFlight,
   onAscend,
   onDescend,
+  onOpenTacticalMap,
+  onToggleAim,
 }) => {
   const hero = HEROES[hud.heroId];
   const hpPct = Math.max(0, Math.min(100, (hud.hp / Math.max(1, hud.maxHp)) * 100));
@@ -847,9 +1769,17 @@ export const GameHud: React.FC<{
         />
       )}
 
+      {/* Tactical Over-the-Shoulder Aiming Reticle & Target Lock-On Overlay */}
+      {hud.isAiming && <AimingReticleOverlay hud={hud} heroColor={hero.accentHex} />}
+
       {/* TOP HUD */}
       <div className="flex flex-col gap-1.5 sm:gap-2">
         <div className="flex items-start justify-between gap-2">
+          {/* City Minimap Radar (Top-Left) */}
+          <CityMinimap
+            hud={hud}
+            onOpenTacticalMap={onOpenTacticalMap || (() => {})}
+          />
           {/* Player HP, Rage, Hero — Ultra-Compact Pill on Mobile to Free Screen Space */}
           <div className="sm:hidden pointer-events-auto flex items-center gap-1.5 px-2 py-1 rounded-full border border-white/20 bg-slate-950/85 backdrop-blur-sm shadow-md">
             <HeroEmblem heroId={hud.heroId} className="w-4 h-4 shrink-0" />
@@ -986,14 +1916,14 @@ export const GameHud: React.FC<{
               )}
             </div>
 
-            {hud.isRoaming && hud.nextZoneName && (
+            {hud.nextZoneName && (
               <div className="rounded-xl border border-sky-400/40 bg-sky-950/85 px-3.5 py-1.5 flex items-center gap-2 text-xs font-black text-sky-200 shadow-lg">
                 <Compass
                   className="w-4 h-4 text-sky-400"
                   style={{ transform: `rotate(${hud.nextZoneBearing}deg)` }}
                 />
                 <span>
-                  بوابة {hud.nextZoneName} على بُعد{" "}
+                  {hud.isRoaming ? `بوابة ${hud.nextZoneName}` : `الهدف: ${hud.nextZoneName}`} على بُعد{" "}
                   <strong className="font-mono-num text-white">{hud.nextZoneDist}م</strong>
                 </span>
               </div>
@@ -1045,6 +1975,17 @@ export const GameHud: React.FC<{
                 title="إظهار / إخفاء أزرار اللمس"
               >
                 <Gamepad2 className="w-3 h-3 sm:w-4 sm:h-4" />
+              </button>
+              <button
+                onClick={onToggleAim}
+                className={`p-1 sm:p-2 rounded-lg sm:rounded-xl border transition cursor-pointer ${
+                  hud.isAiming
+                    ? "border-rose-400 bg-rose-500/30 text-rose-100 shadow-[0_0_12px_rgba(244,63,94,0.45)]"
+                    : "border-white/15 bg-slate-950/85 text-slate-200 hover:text-white"
+                }`}
+                title="وضع التصويب (E / Tab)"
+              >
+                <Crosshair className="w-3 h-3 sm:w-4 sm:h-4" />
               </button>
               <button
                 onClick={onToggleCamera}
@@ -1105,7 +2046,7 @@ export const GameHud: React.FC<{
             </div>
           </div>
 
-          {hud.isRoaming && hud.nextZoneName && (
+          {hud.nextZoneName && (
             <div className="rounded-lg border border-sky-400/40 bg-sky-950/85 px-2.5 py-1 flex items-center gap-1.5 text-[10px] font-black text-sky-200">
               <Compass
                 className="w-3.5 h-3.5 text-sky-400"
@@ -1289,7 +2230,7 @@ export const GameHud: React.FC<{
           <SkillButton label={hero.buttons.attack} hotkey="J" onClick={onLightAttack} />
           <SkillButton
             label={hero.buttons.heavy}
-            hotkey="K"
+            hotkey="Z"
             cooldownRatio={hud.heavyCooldownRatio}
             onClick={onHeavyAttack}
           />
@@ -1300,8 +2241,15 @@ export const GameHud: React.FC<{
             onClick={onToolThrow}
           />
           <SkillButton
-            label={hero.buttons.defense}
+            label="تصويب"
             hotkey="E"
+            active={hud.isAiming}
+            highlight={hud.isAiming}
+            onClick={onToggleAim}
+          />
+          <SkillButton
+            label={hero.buttons.defense}
+            hotkey="D"
             cooldownRatio={0}
             active={hud.defenseActive}
             onPointerDown={() => onDefense(true)}
@@ -1311,7 +2259,7 @@ export const GameHud: React.FC<{
           />
           <SkillButton
             label={hero.buttons.signature}
-            hotkey="G"
+            hotkey="C"
             cooldownRatio={0}
             active
             onClick={onSignature}
@@ -1430,8 +2378,23 @@ export const GameHud: React.FC<{
             <span className="relative z-10 text-[8px] font-black">★</span>
           </button>
 
-          {/* Shoulder Bumpers / Triggers (L1/R1 equivalent for Flight & Dash) */}
+          {/* Shoulder Bumpers / Triggers (L1/R1/L2 equivalent for Aim, Flight & Dash) */}
           <div className="absolute -top-5 right-0 flex gap-1">
+            <button
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                pulseHaptic(14);
+                onToggleAim?.();
+              }}
+              className={`px-1 py-0.5 rounded border text-[7px] font-black touch-none active:scale-95 shadow flex items-center gap-0.5 ${
+                hud.isAiming
+                  ? "bg-rose-600 border-rose-200 text-white"
+                  : "bg-slate-900/90 border-sky-400/50 text-sky-300"
+              }`}
+            >
+              <Crosshair className="w-2.5 h-2.5" />
+              تصويب
+            </button>
             <button
               onPointerDown={(e) => {
                 e.stopPropagation();
@@ -1459,6 +2422,146 @@ export const GameHud: React.FC<{
           </div>
         </div>
       </div>
+    </div>
+  );
+};
+
+/* ==================== TACTICAL AIMING RETICLE OVERLAY ==================== */
+const AimingReticleOverlay: React.FC<{
+  hud: HudState;
+  heroColor: string;
+}> = ({ hud, heroColor }) => {
+  const locked = !!hud.aimLocked;
+  const activeColor = locked ? "#f43f5e" : heroColor || "#38bdf8";
+  const tx = hud.aimTargetScreenX ?? 50;
+  const ty = hud.aimTargetScreenY ?? 50;
+  const hpPct = Math.max(0, Math.min(100, (hud.aimTargetHpRatio ?? 0) * 100));
+
+  return (
+    <div className="fixed inset-0 z-20 pointer-events-none select-none overflow-hidden">
+      {/* Subtle tactical edge frame & vignette */}
+      <div
+        className="absolute inset-0 transition-opacity duration-200"
+        style={{
+          background:
+            "radial-gradient(circle at center, transparent 42%, rgba(2,6,23,0.42) 100%)",
+        }}
+      />
+
+      {/* Corner visor brackets */}
+      <div
+        className="hidden sm:block absolute top-14 left-6 w-8 h-8 border-t-2 border-l-2 rounded-tl-md opacity-70 transition-colors"
+        style={{ borderColor: activeColor }}
+      />
+      <div
+        className="hidden sm:block absolute top-14 right-6 w-8 h-8 border-t-2 border-r-2 rounded-tr-md opacity-70 transition-colors"
+        style={{ borderColor: activeColor }}
+      />
+      <div
+        className="hidden sm:block absolute bottom-20 left-6 w-8 h-8 border-b-2 border-l-2 rounded-bl-md opacity-70 transition-colors"
+        style={{ borderColor: activeColor }}
+      />
+      <div
+        className="hidden sm:block absolute bottom-20 right-6 w-8 h-8 border-b-2 border-r-2 rounded-br-md opacity-70 transition-colors"
+        style={{ borderColor: activeColor }}
+      />
+
+      {/* Center Precision Crosshair SVG */}
+      <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center">
+        <svg
+          width="112"
+          height="112"
+          viewBox="0 0 112 112"
+          className="drop-shadow-[0_0_8px_rgba(14,165,233,0.45)] transition-transform duration-150"
+          style={{ transform: locked ? "scale(0.92)" : "scale(1)" }}
+        >
+          {/* Outer tactical ring */}
+          <circle
+            cx="56"
+            cy="56"
+            r="34"
+            fill="none"
+            stroke={activeColor}
+            strokeWidth="1.2"
+            strokeDasharray="10 8"
+            opacity="0.65"
+          />
+          {/* Inner precision arc */}
+          <circle
+            cx="56"
+            cy="56"
+            r="16"
+            fill="none"
+            stroke={activeColor}
+            strokeWidth="1.4"
+            opacity={locked ? "0.95" : "0.55"}
+          />
+          {/* Crosshair ticks */}
+          <line x1="56" y1="10" x2="56" y2="30" stroke={activeColor} strokeWidth="2" strokeLinecap="round" />
+          <line x1="56" y1="82" x2="56" y2="102" stroke={activeColor} strokeWidth="2" strokeLinecap="round" />
+          <line x1="10" y1="56" x2="30" y2="56" stroke={activeColor} strokeWidth="2" strokeLinecap="round" />
+          <line x1="82" y1="56" x2="102" y2="56" stroke={activeColor} strokeWidth="2" strokeLinecap="round" />
+          {/* Micro range ticks */}
+          <line x1="51" y1="70" x2="61" y2="70" stroke={activeColor} strokeWidth="1.1" opacity="0.7" />
+          <line x1="53" y1="76" x2="59" y2="76" stroke={activeColor} strokeWidth="1.1" opacity="0.5" />
+          {/* Center dot */}
+          <circle cx="56" cy="56" r={locked ? "3.2" : "2.4"} fill={activeColor} />
+          <circle cx="56" cy="56" r="1" fill="#ffffff" />
+        </svg>
+
+        {/* Compact Arabic firing hint pill beneath crosshair */}
+        <div
+          dir="rtl"
+          className="mt-1 px-2.5 py-0.5 rounded-full bg-slate-950/75 border text-[9px] sm:text-[10px] font-black tracking-wide whitespace-nowrap shadow-md"
+          style={{
+            borderColor: locked ? "rgba(244,63,94,0.65)" : "rgba(56,189,248,0.45)",
+            color: locked ? "#fecdd3" : "#e0f2fe",
+          }}
+        >
+          {locked ? (
+            <span>قفل الهدف نشط · اضغط للإطلاق</span>
+          ) : (
+            <span className="hidden sm:inline">وضع التصويب · نقر/Q إطلاق · يمين/C صواريخ وليزر · E إغلاق</span>
+          )}
+          {!locked && <span className="sm:hidden">وضع التصويب نشط</span>}
+        </div>
+      </div>
+
+      {/* Dynamic Screen-Projected Target Lock-On Diamond */}
+      {locked && (
+        <div
+          className="absolute -translate-x-1/2 -translate-y-1/2 transition-all duration-75"
+          style={{ left: `${tx}%`, top: `${ty}%` }}
+        >
+          {/* Rotating lock-on diamond */}
+          <div className="relative w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center">
+            <div className="absolute inset-1 border-2 border-rose-500 rotate-45 rounded-xs shadow-[0_0_14px_rgba(244,63,94,0.7)] animate-pulse" />
+            <div className="w-1.5 h-1.5 rounded-full bg-rose-300" />
+          </div>
+
+          {/* Target Telemetry Label */}
+          <div
+            dir="rtl"
+            className="mt-1 min-w-[102px] rounded-md border border-rose-400/70 bg-slate-950/88 px-2 py-1 text-center shadow-lg"
+          >
+            <div className="flex items-center justify-between gap-2 text-[9px] font-black text-rose-200 leading-tight">
+              <span className="truncate">{hud.aimTargetName ?? "هدف"}</span>
+              <span className="font-mono-num text-amber-300">{hud.aimTargetDist ?? 0}م</span>
+            </div>
+            {(hud.aimTargetIsAerial || hud.aimTargetIsSniper) && (
+              <div className="text-[8px] font-bold text-sky-300 leading-none mt-0.5">
+                {hud.aimTargetIsAerial ? "هدف جوي" : "قناص فوق السطح"}
+              </div>
+            )}
+            <div className="mt-1 h-1 w-full rounded-full bg-slate-800 overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-l from-rose-500 to-amber-400 transition-all duration-100"
+                style={{ width: `${hpPct}%` }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
@@ -1547,7 +2650,7 @@ export const MobileSettingsModal: React.FC<{
               <Sliders className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base sm:text-lg font-black text-white">إعدادات الموبايل والتحكم</h3>
+              <h3 className="text-base sm:text-lg font-black text-white">إعدادات التحكم والرصد التلقائي</h3>
               <p className="text-[11px] text-slate-400">تُحفظ تلقائياً وتُطبّق فوراً أثناء اللعب</p>
             </div>
           </div>
@@ -1643,6 +2746,113 @@ export const MobileSettingsModal: React.FC<{
             onChange={(e) => update("controlScale", Number(e.target.value))}
             className="w-full accent-amber-400 cursor-pointer"
           />
+        </div>
+
+        {/* Auto-Aim & Enemy Detection Settings */}
+        <div className="space-y-3 rounded-2xl border border-rose-400/25 bg-rose-950/20 p-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-black text-rose-100 flex items-center gap-1.5">
+                <Crosshair className="w-3.5 h-3.5 text-rose-400" />
+                رصد الأعداء والتوجيه التلقائي
+              </div>
+              <div className="text-[10px] text-slate-300">
+                توجيه الصواريخ والليزر والهجمات تلقائياً نحو الخصم
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => update("autoAimEnabled", !settings.autoAimEnabled)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer transition shrink-0 ${
+                settings.autoAimEnabled
+                  ? "bg-rose-500 text-white"
+                  : "bg-slate-800 text-slate-300"
+              }`}
+            >
+              {settings.autoAimEnabled ? "مفعّل" : "معطّل"}
+            </button>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex justify-between text-xs font-black">
+              <span className="text-slate-200">حساسية رصد الأعداء ومدى القفل</span>
+              <span className="text-rose-300 font-mono-num">
+                {settings.autoAimSensitivity.toFixed(2)}x
+              </span>
+            </div>
+            <input
+              type="range"
+              min={0.4}
+              max={2.0}
+              step={0.05}
+              disabled={!settings.autoAimEnabled}
+              value={settings.autoAimSensitivity}
+              onChange={(e) => update("autoAimSensitivity", Number(e.target.value))}
+              className="w-full accent-rose-400 cursor-pointer disabled:opacity-40"
+            />
+            <div className="flex justify-between text-[10px] text-slate-400">
+              <span>دقيق ومحدود</span>
+              <span>متوازن</span>
+              <span>فائق 360°</span>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-[11px] font-black text-slate-200">أولوية اختيار الهدف</label>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px]">
+              {[
+                { id: "smart" as const, label: "ذكي" },
+                { id: "nearest" as const, label: "الأقرب" },
+                { id: "aerial" as const, label: "جوي وقناصة" },
+                { id: "crosshair" as const, label: "مركز الشاشة" },
+              ].map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  disabled={!settings.autoAimEnabled}
+                  onClick={() => update("autoTargetMode", opt.id)}
+                  className={`py-1.5 px-2 rounded-xl border font-bold cursor-pointer transition disabled:opacity-40 ${
+                    settings.autoTargetMode === opt.id
+                      ? "bg-rose-500/30 border-rose-400 text-white"
+                      : "bg-white/5 border-white/10 text-slate-300 hover:bg-white/10"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between pt-0.5">
+            <div>
+              <div className="text-[11px] font-black text-slate-100">تدوير البطل نحو الهدف عند الهجوم</div>
+              <div className="text-[10px] text-slate-400">يوجّه جسم البطل والضربات تلقائياً للعدو المرصود</div>
+            </div>
+            <button
+              type="button"
+              disabled={!settings.autoAimEnabled}
+              onClick={() => update("autoFaceOnAttack", !settings.autoFaceOnAttack)}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-black cursor-pointer transition shrink-0 disabled:opacity-40 ${
+                settings.autoFaceOnAttack
+                  ? "bg-amber-500 text-slate-950"
+                  : "bg-slate-800 text-slate-300"
+              }`}
+            >
+              {settings.autoFaceOnAttack ? "مفعّل" : "معطّل"}
+            </button>
+          </div>
+        </div>
+
+        {/* Active Keymap Reference */}
+        <div className="rounded-2xl border border-white/10 bg-white/5 px-3.5 py-2.5 space-y-1">
+          <div className="text-[11px] font-black text-sky-300">اختصارات لوحة المفاتيح المحدّثة</div>
+          <div className="flex flex-wrap gap-1.5 text-[10px] font-bold text-slate-200">
+            <span className="px-2 py-0.5 rounded-md bg-slate-900 border border-white/10">D: دفاع</span>
+            <span className="px-2 py-0.5 rounded-md bg-slate-900 border border-white/10">Z: ضربة قوية</span>
+            <span className="px-2 py-0.5 rounded-md bg-slate-900 border border-white/10">C: مميزة/صواريخ</span>
+            <span className="px-2 py-0.5 rounded-md bg-slate-900 border border-white/10">E/Tab: تصويب</span>
+            <span className="px-2 py-0.5 rounded-md bg-slate-900 border border-white/10">X: هبوط</span>
+          </div>
         </div>
 
         {/* Haptic Feedback */}
